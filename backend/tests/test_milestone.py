@@ -172,6 +172,20 @@ def test_profile_skills_projects_ml_and_roadmap(client):
     assert ec.status_code == 200
     assert ec.json()["title"] == "Intro to Machine Learning (Verified)"
 
+    # Resume skill extraction & import
+    rext = client.post(
+        "/api/v1/profile/resume/extract",
+        headers=hdr,
+        data={"text": "Built scalable services with Python, Docker, Kubernetes, FastAPI, React, and k8s CI/CD pipelines."},
+    )
+    assert rext.status_code == 200
+    det = set(rext.json()["detected_skills"])
+    assert {"Python", "Docker", "Kubernetes", "FastAPI", "React"}.issubset(det)
+
+    rimp = client.post("/api/v1/profile/resume/import", headers=hdr, json={"skills": ["Kubernetes", "Docker"]})
+    assert rimp.status_code == 200
+    assert rimp.json()["added_count"] >= 1
+
     # ML status exposes honest evaluation metrics
     ml = client.get("/api/v1/ml/status")
     assert ml.status_code == 200

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Plus, Trash2, Save, Award, FolderGit2, Wrench, Pencil, X } from "lucide-react";
+import { Plus, Trash2, Save, Award, FolderGit2, Wrench, Pencil, X, FileUp, Sparkles } from "lucide-react";
 import { apiRequest } from "../../lib/api";
 import { useAuth } from "../../app/AuthContext";
 import { Badge, GlassCard } from "../../components/ui/Shared";
@@ -65,6 +65,18 @@ export function ProfilePage() {
   const [editingProjId, setEditingProjId] = useState<number | null>(null);
   const [certForm, setCertForm] = useState({ title: "", issuer: "", skills_covered: "", credential_url: "" });
   const [editingCertId, setEditingCertId] = useState<number | null>(null);
+
+  // Resume skill extractor state
+  const [resumeText, setResumeText] = useState("");
+  const [resumeFile, setResumeFile] = useState<File | null>(null);
+  const [extracting, setExtracting] = useState(false);
+  const [extracted, setExtracted] = useState<{
+    source: string;
+    detected_skills: string[];
+    new_skills: string[];
+    existing_skills: string[];
+  } | null>(null);
+  const [selectedImport, setSelectedImport] = useState<string[]>([]);
 
   const load = async () => {
     const p = await apiRequest<ProfileData>("/profile");
@@ -198,6 +210,46 @@ export function ProfilePage() {
     setEditingCertId(null);
     setCertForm({ title: "", issuer: "", skills_covered: "", credential_url: "" });
     await load();
+  };
+
+  const extractResume = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setExtracting(true);
+    setError(null);
+    try {
+      const fd = new FormData();
+      if (resumeFile) fd.append("file", resumeFile);
+      if (resumeText.trim()) fd.append("text", resumeText.trim());
+      const res = await apiRequest<{
+        source: string;
+        detected_skills: string[];
+        new_skills: string[];
+        existing_skills: string[];
+      }>("/profile/resume/extract", { method: "POST", body: fd });
+      setExtracted(res);
+      setSelectedImport(res.new_skills);
+      if (res.detected_skills.length === 0) {
+        flash("No canonical skills matched — try adding more technical detail.");
+      }
+    } catch (err: any) {
+      setError(err?.message || "Failed to extract skills from resume.");
+    } finally {
+      setExtracting(false);
+    }
+  };
+
+  const importExtracted = async () => {
+    if (selectedImport.length === 0) return;
+    const res = await apiRequest<{ added_count: number; added_skills: string[] }>("/profile/resume/import", {
+      method: "POST",
+      body: JSON.stringify({ skills: selectedImport }),
+    });
+    setExtracted(null);
+    setSelectedImport([]);
+    setResumeFile(null);
+    setResumeText("");
+    await load();
+    flash(`Imported ${res.added_count} skill(s) from resume & updated ML matches!`);
   };
 
   if (!profile) {
@@ -372,6 +424,123 @@ export function ProfilePage() {
           </div>
         </div>
       </form>
+
+      {/* Resume / CV Skill Extractor */}
+      <GlassCard className="border-[#55D9ED]/25">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="flex items-center gap-2 text-base font-bold text-[#F5F7FF]">
+              <FileUp className="h-4 w-4 text-[#55D9ED]" /> Resume / CV Skill Extractor
+            </h2>
+            <p className="text-xs text-[#A7B0C5]">
+              Upload a PDF/TXT resume or paste text — MILESTONE detects canonical skills and refreshes your ML matches instantly.
+            </p>
+          </div>
+          <Badge tone="cyan">
+            <Sparkles className="h-3 w-3" /> Instant Skill Sync
+          </Badge>
+        </div>
+
+        <form onSubmit={extractResume} className="space-y-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="btn-secondary cursor-pointer text-xs">
+              <FileUp className="h-3.5 w-3.5" />
+              {resumeFile ? resumeFile.name : "Choose .pdf / .txt / .md"}
+              <input
+                type="file"
+                accept=".pdf,.txt,.md"
+                className="hidden"
+                onChange={(e) => setResumeFile(e.target.files?.[0] || null)}
+              />
+            </label>
+            {resumeFile && (
+              <button
+                type="button"
+                onClick={() => setResumeFile(null)}
+                className="text-xs text-[#A7B0C5] hover:text-rose-200"
+              >
+                Clear file
+              </button>
+            )}
+          </div>
+          <textarea
+            rows={3}
+            className="input-dark text-xs"
+            placeholder="…or paste your resume / skills summary here (e.g., Built REST APIs with Python, FastAPI, Docker, PostgreSQL, React, TypeScript, and Scikit-learn…)"
+            value={resumeText}
+            onChange={(e) => setResumeText(e.target.value)}
+          />
+          <button
+            type="submit"
+            disabled={extracting || (!resumeFile && resumeText.trim().length < 10)}
+            className="btn-primary text-xs"
+          >
+            <Sparkles className="h-3.5 w-3.5" /> {extracting ? "Scanning Resume…" : "Extract Skills"}
+          </button>
+        </form>
+
+        {extracted && (
+          <div className="mt-4 space-y-3 rounded-2xl border border-white/10 bg-[#0B1222]/70 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-semibold text-[#F5F7FF]">
+                Detected {extracted.detected_skills.length} skill(s) from <span className="text-[#55D9ED]">{extracted.source}</span>
+              </span>
+              <span className="text-[11px] text-[#A7B0C5]">Click pills to toggle import</span>
+            </div>
+
+            {extracted.new_skills.length > 0 && (
+              <div>
+                <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-emerald-300">
+                  New Skills ({extracted.new_skills.length})
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {extracted.new_skills.map((sk) => {
+                    const active = selectedImport.includes(sk);
+                    return (
+                      <button
+                        key={sk}
+                        type="button"
+                        onClick={() =>
+                          setSelectedImport((prev) =>
+                            prev.includes(sk) ? prev.filter((x) => x !== sk) : [...prev, sk]
+                          )
+                        }
+                        className={`rounded-full border px-3 py-1 text-[11px] font-medium transition ${
+                          active
+                            ? "border-[#55D9ED]/60 bg-[#55D9ED]/20 text-white"
+                            : "border-white/12 bg-white/5 text-[#A7B0C5]"
+                        }`}
+                      >
+                        {active ? "✓ " : "+ "}
+                        {sk}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {extracted.existing_skills.length > 0 && (
+              <div>
+                <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#A7B0C5]">
+                  Already in Profile ({extracted.existing_skills.length})
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {extracted.existing_skills.map((sk) => (
+                    <Badge key={sk} tone="slate">{sk}</Badge>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {selectedImport.length > 0 && (
+              <button type="button" onClick={importExtracted} className="btn-primary text-xs">
+                <Plus className="h-3.5 w-3.5" /> Import {selectedImport.length} Selected Skill(s)
+              </button>
+            )}
+          </div>
+        )}
+      </GlassCard>
 
       {/* Technical Skills */}
       <GlassCard>

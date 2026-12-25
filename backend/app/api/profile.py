@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+import io
 import re
 from datetime import date
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -20,7 +21,11 @@ from app.db.models import (
     User,
 )
 from app.db.session import get_db
-from app.ml.taxonomy import normalize_skill
+from app.ml.taxonomy import (
+    SKILL_ALIASES,
+    get_all_canonical_skills,
+    normalize_skill,
+)
 from app.services.profile_helper import build_profile_dict
 
 router = APIRouter(prefix="/profile", tags=["Student Profile"])
@@ -81,6 +86,28 @@ class CertificateRequest(BaseModel):
     issue_date: Optional[date] = None
     credential_url: Optional[str] = None
     skills_covered: List[str] = Field(default_factory=list)
+
+
+class ResumeImportRequest(BaseModel):
+    skills: List[str] = Field(default_factory=list)
+
+
+def _extract_skills_from_text(raw_text: str) -> List[str]:
+    low = f" {raw_text.lower()} "
+    found: set[str] = set()
+    # Canonical taxonomy skills
+    for skill in get_all_canonical_skills():
+        pattern = r"(?<![a-zA-Z0-9])" + re.escape(skill.lower()) + r"(?![a-zA-Z0-9])"
+        if re.search(pattern, low):
+            found.add(skill)
+    # Common aliases (e.g., js, dsa, sklearn, k8s, genai)
+    for alias, canonical in SKILL_ALIASES.items():
+        if len(alias) <= 2 and alias not in {"ai", "ml", "dl", "js", "ts", "py", "pm", "rn", "r"}:
+            continue
+        pattern = r"(?<![a-zA-Z0-9])" + re.escape(alias.lower()) + r"(?![a-zA-Z0-9])"
+        if re.search(pattern, low):
+            found.add(canonical)
+    return sorted(found)
 
 
 @router.get("")
@@ -355,3 +382,90 @@ def delete_certificate(
     db.delete(cert)
     db.commit()
     return {"status": "deleted", "id": cert_id}
+
+
+@router.post("/resume/extract")
+async def extract_resume_skills(
+    file: Optional[UploadFile] = File(default=None),
+    text: Optional[str] = Form(default=None),
+    user: User = Depends(get_current_user),
+):
+    raw_text = (text or "").strip()
+    source_label = "pasted_text"
+
+    if file is not None and file.filename:
+        data = await file.read()
+        if len(data) > 5 * 1024 * 1024:
+            raise HTTPException(status_code=400, detail="File size exceeds 5 MB limit.")
+        fname = file.filename.lower()
+        if fname.endswith(".pdf"):
+            try:
+                from pypdf import PdfReader
+
+                reader = PdfReader(io.BytesIO(data))
+                raw_text = "\n".join((page.extract_text() or "") for page in reader.pages).strip()
+                source_label = file.filename
+            except Exception as exc:
+                raise HTTPException(status_code=400, detail=f"Could not read PDF text: {exc}")
+        elif fname.endswith((".txt", ".md")):
+            raw_text = data.decode("utf-8", errors="ignore").strip()
+            source_label = file.filename
+        else:
+            raise HTTPException(status_code=400, detail="Unsupported file type. Upload a .pdf, .txt, or .md file, or paste text.")
+
+    if len(raw_text) < 10:
+        raise HTTPException(status_code=400, detail="Please upload a readable resume or paste at least 10 characters of text.")
+
+    detected = _extract_skills_from_text(raw_text)
+    existing_lower = {ss.skill.name.lower() for ss in user.skills if ss.skill}
+    new_skills = [s for s in detected if s.lower() not in existing_lower]
+    existing_skills = [s for s in detected if s.lower() in existing_lower]
+
+    return {
+        "source": source_label,
+        "characters_analyzed": len(raw_text),
+        "detected_skills": detected,
+        "new_skills": new_skills,
+        "existing_skills": existing_skills,
+        "method": "canonical_skill_taxonomy_and_alias_matching",
+    }
+
+
+@router.post("/resume/import")
+def import_resume_skills(
+    payload: ResumeImportRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    added: List[str] = []
+    for raw in payload.skills:
+        norm = normalize_skill(raw)
+        if not norm:
+            continue
+        slug = _slugify(norm)
+        skill = db.query(Skill).filter((Skill.slug == slug) | (Skill.name.ilike(norm))).first()
+        if not skill:
+            skill = Skill(name=norm, slug=slug, category="technical")
+            db.add(skill)
+            db.flush()
+        exists = (
+            db.query(StudentSkill)
+            .filter(StudentSkill.user_id == user.id, StudentSkill.skill_id == skill.id)
+            .first()
+        )
+        if not exists:
+            db.add(
+                StudentSkill(
+                    user_id=user.id,
+                    skill_id=skill.id,
+                    proficiency="intermediate",
+                    status="completed",
+                    source="resume",
+                )
+            )
+            added.append(skill.name)
+
+    db.commit()
+    db.refresh(user)
+    refresh_career_recommendations(db, user, trigger="event")
+    return {"added_count": len(added), "added_skills": added}
