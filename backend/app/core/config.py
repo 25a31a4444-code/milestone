@@ -28,7 +28,7 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 7
 
     DATABASE_URL: str = f"sqlite:///{(BACKEND_DIR / 'data' / 'milestone.db').as_posix()}"
-    CORS_ORIGINS: str = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173"
+    CORS_ORIGINS: str = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,https://milestone-nu-fawn.vercel.app"
 
     # Shared LLM configuration (one client for the entire platform)
     LLM_PROVIDER: str = "auto"  # auto | gemini | openai_compatible | none
