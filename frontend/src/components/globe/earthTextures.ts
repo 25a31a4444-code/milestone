@@ -33,13 +33,13 @@ const CONTINENTS: Array<Array<[number, number]>> = [
 ];
 
 const CITY_LIGHTS: Array<[number, number, number]> = [
-  [-122.4, 37.8, 1.0], [-74.0, 40.7, 1.0], [-87.6, 41.9, 0.7], [-79.4, 43.7, 0.8],
-  [-46.6, -23.5, 0.7], [-0.12, 51.5, 1.0], [2.35, 48.8, 0.9], [8.54, 47.37, 0.8],
-  [13.4, 52.5, 0.9], [12.5, 41.9, 0.7], [37.6, 55.7, 0.7], [55.3, 25.2, 0.8],
-  [77.59, 12.97, 1.0], [72.88, 19.07, 0.9], [77.2, 28.6, 0.9], [80.27, 13.08, 0.8],
+  [-122.4, 37.8, 1.0], [-74.0, 40.7, 1.0], [-87.6, 41.9, 0.75], [-79.4, 43.7, 0.85],
+  [-46.6, -23.5, 0.75], [-0.12, 51.5, 1.0], [2.35, 48.8, 0.9], [8.54, 47.37, 0.85],
+  [13.4, 52.5, 0.9], [12.5, 41.9, 0.7], [37.6, 55.7, 0.75], [55.3, 25.2, 0.85],
+  [77.59, 12.97, 1.0], [72.88, 19.07, 0.9], [77.2, 28.6, 0.95], [80.27, 13.08, 0.85],
   [103.82, 1.35, 1.0], [114.16, 22.32, 0.9], [121.47, 31.23, 0.9], [116.4, 39.9, 0.9],
-  [126.97, 37.56, 0.8], [139.69, 35.69, 1.0], [151.2, -33.86, 0.8], [18.4, -33.9, 0.6],
-  [3.38, 6.52, 0.6], [31.23, 30.04, 0.7], [28.97, 41.0, 0.7], [-99.13, 19.43, 0.7],
+  [126.97, 37.56, 0.85], [139.69, 35.69, 1.0], [151.2, -33.86, 0.8], [18.4, -33.9, 0.65],
+  [3.38, 6.52, 0.65], [31.23, 30.04, 0.75], [28.97, 41.0, 0.75], [-99.13, 19.43, 0.75],
 ];
 
 function lonLatToXY(lon: number, lat: number, w: number, h: number): [number, number] {
@@ -52,32 +52,32 @@ export function createEarthTextures() {
   const width = 1024;
   const height = 512;
 
-  // 1. Deep Midnight Executive Albedo with Glowing Cyan Continent Outlines
+  // 1. High-resolution luminous sapphire/electric-blue & cyan globe map
   const colorCanvas = document.createElement("canvas");
   colorCanvas.width = width;
   colorCanvas.height = height;
   const ctx = colorCanvas.getContext("2d")!;
 
   const oceanGrad = ctx.createLinearGradient(0, 0, 0, height);
-  oceanGrad.addColorStop(0, "#050b1c");
-  oceanGrad.addColorStop(0.28, "#071029");
-  oceanGrad.addColorStop(0.5, "#091533");
-  oceanGrad.addColorStop(0.72, "#071029");
-  oceanGrad.addColorStop(1, "#040918");
+  oceanGrad.addColorStop(0, "#05142f");
+  oceanGrad.addColorStop(0.22, "#072048");
+  oceanGrad.addColorStop(0.5, "#0a2a5e");
+  oceanGrad.addColorStop(0.78, "#071f46");
+  oceanGrad.addColorStop(1, "#05112a");
   ctx.fillStyle = oceanGrad;
   ctx.fillRect(0, 0, width, height);
 
-  // Subtle lat/lon graticule grid
-  ctx.strokeStyle = "rgba(85, 217, 237, 0.08)";
+  // Delicate electric-blue lat/lon network grid
+  ctx.strokeStyle = "rgba(85, 217, 237, 0.11)";
   ctx.lineWidth = 0.8;
-  for (let lon = -180; lon <= 180; lon += 20) {
+  for (let lon = -180; lon <= 180; lon += 18) {
     const [x] = lonLatToXY(lon, 0, width, height);
     ctx.beginPath();
     ctx.moveTo(x, 0);
     ctx.lineTo(x, height);
     ctx.stroke();
   }
-  for (let lat = -80; lat <= 80; lat += 20) {
+  for (let lat = -72; lat <= 72; lat += 18) {
     const [, y] = lonLatToXY(0, lat, width, height);
     ctx.beginPath();
     ctx.moveTo(0, y);
@@ -109,42 +109,62 @@ export function createEarthTextures() {
     }
   };
 
-  // Soft outer coastal glow matching the reference wireframe-outline look
+  // Smooth glowing coastal halo
   ctx.save();
-  ctx.shadowColor = "rgba(85, 217, 237, 0.85)";
-  ctx.shadowBlur = 12;
-  drawContinents(ctx, "rgba(18, 42, 82, 0.55)", "#55D9ED", 2.0);
+  ctx.shadowColor = "rgba(85, 217, 237, 0.9)";
+  ctx.shadowBlur = 14;
+  drawContinents(ctx, "rgba(22, 68, 130, 0.45)", "#55D9ED", 2.2);
   ctx.restore();
 
-  // Subtle dark-navy filled interior with crisp cyan edge
+  // Luminous translucent continent body with cyan/electric-blue gradient edge
   const landGrad = ctx.createLinearGradient(0, 0, width, height);
-  landGrad.addColorStop(0, "rgba(19, 44, 86, 0.72)");
-  landGrad.addColorStop(0.5, "rgba(14, 34, 72, 0.7)");
-  landGrad.addColorStop(1, "rgba(26, 36, 82, 0.72)");
-  drawContinents(ctx, landGrad, "rgba(85, 217, 237, 0.9)", 1.35);
+  landGrad.addColorStop(0, "rgba(28, 86, 158, 0.78)");
+  landGrad.addColorStop(0.5, "rgba(20, 68, 136, 0.74)");
+  landGrad.addColorStop(1, "rgba(42, 66, 148, 0.78)");
+  drawContinents(ctx, landGrad, "rgba(123, 228, 244, 0.95)", 1.35);
 
-  // Subtle city hub lights
-  for (const [lon, lat, intensity] of CITY_LIGHTS) {
+  // Subtle network node stipples across continents for dimensional detail
+  ctx.fillStyle = "rgba(123, 228, 244, 0.2)";
+  for (let i = 0; i < 520; i++) {
+    const lon = ((i * 73.13) % 360) - 180;
+    const lat = ((i * 37.91) % 136) - 62;
     const [x, y] = lonLatToXY(lon, lat, width, height);
-    const rg = ctx.createRadialGradient(x, y, 0, x, y, 9 * intensity);
-    rg.addColorStop(0, `rgba(245, 247, 255, ${0.95 * intensity})`);
-    rg.addColorStop(0.3, `rgba(85, 217, 237, ${0.75 * intensity})`);
-    rg.addColorStop(0.65, `rgba(149, 107, 255, ${0.3 * intensity})`);
-    rg.addColorStop(1, "rgba(149, 107, 255, 0)");
-    ctx.fillStyle = rg;
     ctx.beginPath();
-    ctx.arc(x, y, 9 * intensity, 0, Math.PI * 2);
+    ctx.arc(x, y, 1.0, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // 2. Bump Map
+  // Luminous global education/career hub lights
+  for (const [lon, lat, intensity] of CITY_LIGHTS) {
+    const [x, y] = lonLatToXY(lon, lat, width, height);
+    const rg = ctx.createRadialGradient(x, y, 0, x, y, 11 * intensity);
+    rg.addColorStop(0, `rgba(255, 255, 255, ${0.98 * intensity})`);
+    rg.addColorStop(0.28, `rgba(85, 217, 237, ${0.8 * intensity})`);
+    rg.addColorStop(0.62, `rgba(59, 130, 246, ${0.38 * intensity})`);
+    rg.addColorStop(1, "rgba(149, 107, 255, 0)");
+    ctx.fillStyle = rg;
+    ctx.beginPath();
+    ctx.arc(x, y, 11 * intensity, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // 2. Bump Map for realistic surface relief under directional light
   const bumpCanvas = document.createElement("canvas");
   bumpCanvas.width = width;
   bumpCanvas.height = height;
   const bctx = bumpCanvas.getContext("2d")!;
-  bctx.fillStyle = "#111111";
+  bctx.fillStyle = "#181818";
   bctx.fillRect(0, 0, width, height);
-  drawContinents(bctx, "#888888", "#cccccc", 1.2);
+  drawContinents(bctx, "#a0a0a0", "#dcdcdc", 1.2);
+
+  // 3. Emissive Map so ocean stays rich & deep while outlines glow smoothly
+  const emissiveCanvas = document.createElement("canvas");
+  emissiveCanvas.width = width;
+  emissiveCanvas.height = height;
+  const ectx = emissiveCanvas.getContext("2d")!;
+  ectx.fillStyle = "#040d22";
+  ectx.fillRect(0, 0, width, height);
+  drawContinents(ectx, "rgba(18, 72, 130, 0.55)", "#38c6e8", 1.8);
 
   const colorMap = new THREE.CanvasTexture(colorCanvas);
   colorMap.colorSpace = THREE.SRGBColorSpace;
@@ -152,150 +172,8 @@ export function createEarthTextures() {
 
   const bumpMap = new THREE.CanvasTexture(bumpCanvas);
 
-  return { colorMap, bumpMap };
-}
+  const emissiveMap = new THREE.CanvasTexture(emissiveCanvas);
+  emissiveMap.colorSpace = THREE.SRGBColorSpace;
 
-function drawRoundedRect(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  r: number
-) {
-  ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.lineTo(x + w - r, y);
-  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
-  ctx.lineTo(x + w, y + h - r);
-  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-  ctx.lineTo(x + r, y + h);
-  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
-  ctx.lineTo(x, y + r);
-  ctx.quadraticCurveTo(x, y, x + r, y);
-  ctx.closePath();
-}
-
-export function createOpportunityPillTexture(
-  glyph: "cap" | "briefcase" | "trophy" | "certificate",
-  label: string,
-  accent: string
-): THREE.CanvasTexture {
-  const width = 512;
-  const height = 148;
-  const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = height;
-  const ctx = canvas.getContext("2d")!;
-
-  const padX = 28;
-  const padY = 24;
-  const pillW = width - padX * 2;
-  const pillH = height - padY * 2;
-  const radius = pillH / 2;
-
-  // Soft outer aura glow
-  ctx.save();
-  ctx.shadowColor = accent;
-  ctx.shadowBlur = 26;
-  drawRoundedRect(ctx, padX, padY, pillW, pillH, radius);
-  ctx.fillStyle = "rgba(11, 18, 34, 0.92)";
-  ctx.fill();
-  ctx.restore();
-
-  // Crisp glowing accent border
-  drawRoundedRect(ctx, padX, padY, pillW, pillH, radius);
-  const bg = ctx.createLinearGradient(padX, padY, padX + pillW, padY + pillH);
-  bg.addColorStop(0, "rgba(15, 25, 48, 0.94)");
-  bg.addColorStop(1, "rgba(9, 15, 31, 0.94)");
-  ctx.fillStyle = bg;
-  ctx.fill();
-  ctx.lineWidth = 3.5;
-  ctx.strokeStyle = accent;
-  ctx.stroke();
-
-  // Vector Icon on left
-  const ix = padX + 54;
-  const iy = height / 2;
-  ctx.strokeStyle = accent;
-  ctx.fillStyle = accent;
-  ctx.lineWidth = 4.2;
-  ctx.lineCap = "round";
-  ctx.lineJoin = "round";
-
-  if (glyph === "cap") {
-    ctx.beginPath();
-    ctx.moveTo(ix, iy - 16);
-    ctx.lineTo(ix + 24, iy - 4);
-    ctx.lineTo(ix, iy + 8);
-    ctx.lineTo(ix - 24, iy - 4);
-    ctx.closePath();
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(ix - 13, iy + 3);
-    ctx.lineTo(ix - 13, iy + 14);
-    ctx.quadraticCurveTo(ix, iy + 22, ix + 13, iy + 14);
-    ctx.lineTo(ix + 13, iy + 3);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(ix + 22, iy - 2);
-    ctx.lineTo(ix + 22, iy + 14);
-    ctx.stroke();
-  } else if (glyph === "briefcase") {
-    ctx.strokeRect(ix - 19, iy - 9, 38, 25);
-    ctx.beginPath();
-    ctx.moveTo(ix - 9, iy - 9);
-    ctx.lineTo(ix - 9, iy - 17);
-    ctx.lineTo(ix + 9, iy - 17);
-    ctx.lineTo(ix + 9, iy - 9);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(ix - 19, iy + 3);
-    ctx.lineTo(ix + 19, iy + 3);
-    ctx.stroke();
-  } else if (glyph === "trophy") {
-    ctx.beginPath();
-    ctx.moveTo(ix - 15, iy - 17);
-    ctx.lineTo(ix + 15, iy - 17);
-    ctx.lineTo(ix + 11, iy + 2);
-    ctx.quadraticCurveTo(ix, iy + 11, ix - 11, iy + 2);
-    ctx.closePath();
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(ix, iy + 8);
-    ctx.lineTo(ix, iy + 18);
-    ctx.moveTo(ix - 12, iy + 18);
-    ctx.lineTo(ix + 12, iy + 18);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(ix - 16, iy - 9, 6, Math.PI * 0.5, Math.PI * 1.5);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(ix + 16, iy - 9, 6, -Math.PI * 0.5, Math.PI * 0.5);
-    ctx.stroke();
-  } else {
-    // Ribbon / Fellowship medal
-    ctx.beginPath();
-    ctx.arc(ix, iy - 5, 13, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(ix - 8, iy + 6);
-    ctx.lineTo(ix - 11, iy + 22);
-    ctx.lineTo(ix, iy + 16);
-    ctx.lineTo(ix + 11, iy + 22);
-    ctx.lineTo(ix + 8, iy + 6);
-    ctx.stroke();
-  }
-
-  // Crisp bold label text
-  ctx.fillStyle = "#F5F7FF";
-  ctx.font = "700 46px 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif";
-  ctx.textBaseline = "middle";
-  ctx.textAlign = "left";
-  ctx.fillText(label, ix + 44, iy + 2);
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
-  return tex;
+  return { colorMap, bumpMap, emissiveMap };
 }
