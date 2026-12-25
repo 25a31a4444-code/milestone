@@ -8,7 +8,7 @@ import { BrandLogo, Badge } from "../../components/ui/Shared";
 import { DEGREE_GROUPS, getAcademicYearOptions, getDegreeMeta } from "../../lib/degrees";
 
 export function AuthPage() {
-  const { login, register } = useAuth();
+  const { login, loginDemo, register } = useAuth();
   const navigate = useNavigate();
   const [mode, setMode] = useState<"login" | "register">("login");
   const [fullName, setFullName] = useState("");
@@ -297,6 +297,31 @@ export function AuthPage() {
                 <ArrowRight className="h-4 w-4" />
               </button>
             </form>
+
+            <div className="mt-4 pt-4 border-t border-white/10">
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={async () => {
+                  setError(null);
+                  setSubmitting(true);
+                  try {
+                    await loginDemo();
+                    navigate("/");
+                  } catch (err: any) {
+                    setError(err?.message || "Could not start demo session.");
+                  } finally {
+                    setSubmitting(false);
+                  }
+                }}
+                className="btn-secondary w-full py-2.5 text-xs border-[#55D9ED]/35 text-[#7BE4F4] hover:bg-[#55D9ED]/12"
+              >
+                <Sparkles className="h-3.5 w-3.5" /> Try Demo Student Account (Instant Preview)
+              </button>
+              <p className="mt-1.5 text-center text-[10px] text-[#7B88A6]">
+                Pre-loaded sample student profile for quick hackathon walkthroughs.
+              </p>
+            </div>
           </div>
         </motion.div>
       </div>

@@ -228,6 +228,11 @@ export function AppShell({
               <span className="hidden max-w-[120px] truncate font-medium text-[#F5F7FF] sm:inline">
                 {user?.full_name || "Student"}
               </span>
+              {user?.is_demo && (
+                <Badge tone="amber" className="text-[9px] px-1.5 py-0">
+                  Demo
+                </Badge>
+              )}
             </NavLink>
 
             <button

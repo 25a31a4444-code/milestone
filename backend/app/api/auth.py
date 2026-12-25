@@ -113,6 +113,19 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)):
     return {"access_token": token, "token_type": "bearer", "user": _user_summary(user)}
 
 
+@router.post("/demo")
+def login_demo(db: Session = Depends(get_db)):
+    """Sign into the explicitly labelled Demo Student Account for live presentations."""
+    from app.db.seed_demo import ensure_demo_user
+
+    user = ensure_demo_user(db)
+    user.last_login_at = datetime.now(timezone.utc)
+    db.commit()
+    db.refresh(user)
+    token = create_access_token(str(user.id), {"email": user.email, "is_demo": True})
+    return {"access_token": token, "token_type": "bearer", "user": _user_summary(user)}
+
+
 @router.get("/me")
 def get_me(user: User = Depends(get_current_user)):
     return _user_summary(user)
