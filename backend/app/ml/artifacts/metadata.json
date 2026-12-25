@@ -1,0 +1,20 @@
+{
+  "model_name": "MILESTONE TF-IDF + Cosine Similarity Matcher",
+  "algorithm": "sklearn.feature_extraction.text.TfidfVectorizer (1-2 grams, sublinear TF) + cosine_similarity",
+  "sklearn_version": "1.10.0",
+  "trained_at": "2026-12-25T04:34:49.723784+00:00",
+  "corpus_documents": 12,
+  "role_documents": 12,
+  "extra_opportunity_documents": 0,
+  "vocabulary_size": 686,
+  "evaluation": {
+    "evaluation_type": "taxonomy_partial_profile_retrieval",
+    "disclaimer": "Measured via deterministic leave-subset-out queries (60% of each role's skills + 2 interests) against the 12-role competency taxonomy. Reflects TF-IDF retrieval consistency, not real-world hiring accuracy.",
+    "num_roles": 12,
+    "num_queries": 36,
+    "recall_at_1": 0.9722,
+    "recall_at_3": 1.0,
+    "mrr": 0.9861
+  },
+  "readiness_model_note": "Career Readiness Score is a transparent rule-based weighted model (not a supervised ML classifier) combining skill coverage, portfolio projects, certifications, academics/CGPA, and application activity."
+}

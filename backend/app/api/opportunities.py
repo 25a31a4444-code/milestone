@@ -1,0 +1,259 @@
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from typing import Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel
+from sqlalchemy.orm import Session
+
+from app.api.deps import get_current_user, get_optional_user
+from app.automation.jobs import run_opportunity_feed_sync
+from app.db.models import Application, Opportunity, SavedOpportunity, User
+from app.db.session import get_db
+from app.services.profile_helper import build_profile_dict, serialize_opportunity
+
+router = APIRouter(tags=["Opportunities & Tracking"])
+
+VALID_STATUSES = {"interested", "saved", "applied", "interview", "selected", "rejected"}
+
+
+class ApplicationUpdateRequest(BaseModel):
+    status: str
+    notes: Optional[str] = None
+    next_step: Optional[str] = None
+
+
+def _user_maps(user: Optional[User], db: Session):
+    if not user:
+        return None, set(), {}
+    profile = build_profile_dict(user, db)
+    saved_ids = {s.opportunity_id for s in db.query(SavedOpportunity).filter(SavedOpportunity.user_id == user.id).all()}
+    app_map = {a.opportunity_id: a.status for a in db.query(Application).filter(Application.user_id == user.id).all()}
+    return profile, saved_ids, app_map
+
+
+@router.get("/opportunities")
+def list_opportunities(
+    category: Optional[str] = Query(default=None),
+    mode: Optional[str] = Query(default=None),
+    location: Optional[str] = Query(default=None),
+    q: Optional[str] = Query(default=None),
+    skill: Optional[str] = Query(default=None),
+    source_type: Optional[str] = Query(default=None),
+    include_expired: bool = Query(default=False),
+    sort: str = Query(default="match"),  # match | deadline | recent | title
+    user: Optional[User] = Depends(get_optional_user),
+    db: Session = Depends(get_db),
+):
+    profile, saved_ids, app_map = _user_maps(user, db)
+
+    query = db.query(Opportunity).filter(Opportunity.is_active.is_(True))
+    if category and category.lower() != "all":
+        query = query.filter(Opportunity.category == category.lower())
+    if mode and mode.lower() != "all":
+        query = query.filter(Opportunity.mode == mode.lower())
+    if source_type and source_type.lower() != "all":
+        query = query.filter(Opportunity.source_type == source_type.lower())
+
+    opps = query.all()
+    results = [serialize_opportunity(o, profile, saved_ids, app_map) for o in opps]
+
+    if not include_expired:
+        results = [r for r in results if not r["is_expired"]]
+
+    if location and location.strip():
+        loc_low = location.strip().lower()
+        results = [r for r in results if loc_low in r["location"].lower() or loc_low in r["mode"].lower()]
+
+    if skill and skill.strip():
+        sk_low = skill.strip().lower()
+        results = [
+            r for r in results
+            if any(sk_low in s.lower() for s in r["required_skills"]) or sk_low in r["summary"].lower()
+        ]
+
+    if q and q.strip():
+        needle = q.strip().lower()
+        results = [
+            r for r in results
+            if (
+                needle in r["title"].lower()
+                or needle in r["organization"].lower()
+                or needle in r["summary"].lower()
+                or needle in (r["domain"] or "").lower()
+                or any(needle in s.lower() for s in r["required_skills"])
+                or any(needle in t.lower() for t in r["tags"])
+            )
+        ]
+
+    if sort == "match" and profile is not None:
+        results.sort(key=lambda x: (x["match"]["match_score"] if x["match"] else 0), reverse=True)
+    elif sort == "deadline":
+        results.sort(key=lambda x: (x["deadline"] is None, x["deadline"] or "9999-12-31"))
+    elif sort == "title":
+        results.sort(key=lambda x: x["title"].lower())
+    else:
+        results.sort(key=lambda x: (x["last_verified_at"] or "", x["id"]), reverse=True)
+
+    return {"items": results, "total": len(results)}
+
+
+@router.get("/search")
+def global_search(
+    q: str = Query(default=""),
+    category: Optional[str] = Query(default=None),
+    user: Optional[User] = Depends(get_optional_user),
+    db: Session = Depends(get_db),
+):
+    return list_opportunities(category=category, q=q, user=user, db=db)
+
+
+@router.get("/opportunities/{opp_id}")
+def get_opportunity(
+    opp_id: int,
+    user: Optional[User] = Depends(get_optional_user),
+    db: Session = Depends(get_db),
+):
+    opp = db.query(Opportunity).filter(Opportunity.id == opp_id).first()
+    if not opp:
+        raise HTTPException(status_code=404, detail="Opportunity not found.")
+    profile, saved_ids, app_map = _user_maps(user, db)
+    return serialize_opportunity(opp, profile, saved_ids, app_map)
+
+
+@router.post("/opportunities/sync")
+async def sync_opportunities(user: User = Depends(get_current_user)):
+    return await run_opportunity_feed_sync(trigger="manual")
+
+
+@router.post("/opportunities/{opp_id}/save")
+def save_opportunity(
+    opp_id: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    opp = db.query(Opportunity).filter(Opportunity.id == opp_id).first()
+    if not opp:
+        raise HTTPException(status_code=404, detail="Opportunity not found.")
+    existing = (
+        db.query(SavedOpportunity)
+        .filter(SavedOpportunity.user_id == user.id, SavedOpportunity.opportunity_id == opp_id)
+        .first()
+    )
+    if not existing:
+        db.add(SavedOpportunity(user_id=user.id, opportunity_id=opp_id))
+    # Ensure tracker entry exists if not already tracked
+    app = db.query(Application).filter(Application.user_id == user.id, Application.opportunity_id == opp_id).first()
+    if not app:
+        db.add(Application(user_id=user.id, opportunity_id=opp_id, status="saved"))
+    db.commit()
+    return {"status": "saved", "opportunity_id": opp_id}
+
+
+@router.delete("/opportunities/{opp_id}/save")
+def unsave_opportunity(
+    opp_id: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    existing = (
+        db.query(SavedOpportunity)
+        .filter(SavedOpportunity.user_id == user.id, SavedOpportunity.opportunity_id == opp_id)
+        .first()
+    )
+    if existing:
+        db.delete(existing)
+        db.commit()
+    return {"status": "removed", "opportunity_id": opp_id}
+
+
+@router.get("/tracker")
+def get_tracker(
+    status_filter: Optional[str] = Query(default=None, alias="status"),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    profile, saved_ids, app_map = _user_maps(user, db)
+    q = db.query(Application).filter(Application.user_id == user.id)
+    if status_filter and status_filter in VALID_STATUSES:
+        q = q.filter(Application.status == status_filter)
+    apps = q.order_by(Application.updated_at.desc()).all()
+
+    items = []
+    for a in apps:
+        if not a.opportunity:
+            continue
+        opp_data = serialize_opportunity(a.opportunity, profile, saved_ids, app_map)
+        items.append({
+            "id": a.id,
+            "opportunity_id": a.opportunity_id,
+            "status": a.status,
+            "notes": a.notes,
+            "next_step": a.next_step,
+            "applied_at": a.applied_at.isoformat() if a.applied_at else None,
+            "updated_at": a.updated_at.isoformat() if a.updated_at else None,
+            "opportunity": opp_data,
+        })
+
+    counts = {s: 0 for s in sorted(VALID_STATUSES)}
+    all_apps = db.query(Application).filter(Application.user_id == user.id).all()
+    for a in all_apps:
+        if a.status in counts:
+            counts[a.status] += 1
+
+    return {"items": items, "counts": counts, "saved_count": len(saved_ids)}
+
+
+@router.put("/applications/{opp_id}")
+def upsert_application(
+    opp_id: int,
+    payload: ApplicationUpdateRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    st = payload.status.strip().lower()
+    if st not in VALID_STATUSES:
+        raise HTTPException(status_code=400, detail=f"Invalid status. Must be one of: {', '.join(sorted(VALID_STATUSES))}.")
+
+    opp = db.query(Opportunity).filter(Opportunity.id == opp_id).first()
+    if not opp:
+        raise HTTPException(status_code=404, detail="Opportunity not found.")
+
+    app = db.query(Application).filter(Application.user_id == user.id, Application.opportunity_id == opp_id).first()
+    if not app:
+        app = Application(user_id=user.id, opportunity_id=opp_id, status=st)
+    else:
+        app.status = st
+    if payload.notes is not None:
+        app.notes = payload.notes
+    if payload.next_step is not None:
+        app.next_step = payload.next_step
+    if st == "applied" and not app.applied_at:
+        app.applied_at = datetime.now(timezone.utc)
+
+    db.add(app)
+    db.commit()
+    db.refresh(app)
+    return {
+        "id": app.id,
+        "opportunity_id": app.opportunity_id,
+        "status": app.status,
+        "notes": app.notes,
+        "next_step": app.next_step,
+        "applied_at": app.applied_at.isoformat() if app.applied_at else None,
+    }
+
+
+@router.delete("/applications/{opp_id}")
+def delete_application(
+    opp_id: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    app = db.query(Application).filter(Application.user_id == user.id, Application.opportunity_id == opp_id).first()
+    if not app:
+        raise HTTPException(status_code=404, detail="Tracked application not found.")
+    db.delete(app)
+    db.commit()
+    return {"status": "deleted", "opportunity_id": opp_id}
