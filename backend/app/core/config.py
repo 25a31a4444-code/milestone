@@ -33,7 +33,7 @@ class Settings(BaseSettings):
     # Shared LLM configuration (one client for the entire platform)
     LLM_PROVIDER: str = "auto"  # auto | gemini | openai_compatible | none
     GEMINI_API_KEY: str = ""
-    GEMINI_MODEL: str = "gemini-2.0-flash"
+    GEMINI_MODEL: str = "gemini-3.1-flash-lite"
     OPENAI_API_KEY: str = ""
     OPENAI_BASE_URL: str = "https://api.openai.com/v1"
     OPENAI_MODEL: str = "gpt-4o-mini"
