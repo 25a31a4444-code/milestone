@@ -172,10 +172,10 @@ function AtmosphereGlow() {
         uniform vec3 violetGlow;
         varying vec3 vNormal;
         void main() {
-          float intensity = pow(0.68 - dot(vNormal, vec3(0.0, 0.0, 1.0)), 2.9);
+          float intensity = pow(0.71 - dot(vNormal, vec3(0.0, 0.0, 1.0)), 2.4);
           float h = clamp(vNormal.y * 0.5 + 0.5, 0.0, 1.0);
-          vec3 col = mix(violetGlow, mix(blueGlow, cyanGlow, h), smoothstep(0.05, 0.95, h));
-          gl_FragColor = vec4(col, clamp(intensity * 0.95, 0.0, 0.85));
+          vec3 col = mix(cyanGlow, mix(blueGlow, violetGlow, h), smoothstep(0.08, 0.92, h));
+          gl_FragColor = vec4(col, clamp(intensity * 0.96, 0.0, 0.88));
         }
       `,
       blending: THREE.AdditiveBlending,
@@ -444,7 +444,7 @@ function GlobeScene({
               color="#7BE4F4"
               wireframe
               transparent
-              opacity={0.13}
+              opacity={0.075}
               blending={THREE.AdditiveBlending}
             />
           </mesh>
