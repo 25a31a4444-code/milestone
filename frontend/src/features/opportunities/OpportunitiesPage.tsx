@@ -26,6 +26,14 @@ const CATEGORIES = [
   { key: "fellowship", label: "Fellowships" },
 ];
 
+const MODE_CHIPS = [
+  { key: "all", label: "All Modes" },
+  { key: "offline", label: "Offline / In-Person" },
+  { key: "online", label: "Online" },
+  { key: "hybrid", label: "Hybrid" },
+  { key: "remote", label: "Remote" },
+];
+
 const APP_STATUSES = ["interested", "saved", "applied", "interview", "selected", "rejected"];
 
 export function OpportunitiesPage() {
@@ -37,12 +45,19 @@ export function OpportunitiesPage() {
   const [expandedId, setExpandedId] = useState<number | null>(null);
 
   const category = searchParams.get("category") || "all";
+  const mode = searchParams.get("mode") || "all";
   const initialQ = searchParams.get("q") || "";
   const [q, setQ] = useState(initialQ);
-  const [mode, setMode] = useState("all");
   const [locationFilter, setLocationFilter] = useState("");
   const [skillFilter, setSkillFilter] = useState("");
   const [sort, setSort] = useState("match");
+
+  const setMode = (nextMode: string) => {
+    const next = new URLSearchParams(searchParams);
+    if (nextMode === "all") next.delete("mode");
+    else next.set("mode", nextMode);
+    setSearchParams(next);
+  };
 
   useEffect(() => {
     setQ(searchParams.get("q") || "");
@@ -153,6 +168,28 @@ export function OpportunitiesPage() {
         })}
       </div>
 
+      {/* Quick Mode Filter Chips (makes Offline / In-Person hackathons 1 click away) */}
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-[11px] font-medium uppercase tracking-wider text-[#7B88A6]">Mode:</span>
+        {MODE_CHIPS.map((m) => {
+          const active = mode === m.key;
+          return (
+            <button
+              key={m.key}
+              type="button"
+              onClick={() => setMode(m.key)}
+              className={`rounded-full px-3 py-1 text-[11px] font-medium transition ${
+                active
+                  ? "border border-[#55D9ED]/60 bg-[#55D9ED]/18 text-[#E8FBFF]"
+                  : "border border-white/10 bg-[#0B1222]/60 text-[#A7B0C5] hover:border-[#55D9ED]/30 hover:text-white"
+              }`}
+            >
+              {m.label}
+            </button>
+          );
+        })}
+      </div>
+
       {/* Filter Bar */}
       <GlassCard className="p-4">
         <form
@@ -217,7 +254,6 @@ export function OpportunitiesPage() {
             <button
               onClick={() => {
                 setQ("");
-                setMode("all");
                 setLocationFilter("");
                 setSkillFilter("");
                 setSearchParams({ category: "all" });
