@@ -1,8 +1,9 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import { ArrowRight, ShieldCheck, Sparkles, Lock, Mail, User } from "lucide-react";
 import { useAuth } from "../../app/AuthContext";
+import { apiRequest } from "../../lib/api";
 import { MilestoneGlobe } from "../../components/globe/MilestoneGlobe";
 import { BrandLogo, Badge } from "../../components/ui/Shared";
 import { DEGREE_GROUPS, getAcademicYearOptions, getDegreeMeta } from "../../lib/degrees";
@@ -22,6 +23,11 @@ export function AuthPage() {
   const [targetRole, setTargetRole] = useState("Software Engineer");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  // Silently wake the cloud backend while the user reads the sign-in page
+  useEffect(() => {
+    apiRequest("/health").catch(() => {});
+  }, []);
 
   const activeDegreeValue = degree === "__other__" ? customDegree.trim() : degree;
   const academicYearOptions = getAcademicYearOptions(degree === "__other__" ? null : degree);
@@ -308,8 +314,19 @@ export function AuthPage() {
                   try {
                     await loginDemo();
                     navigate("/");
-                  } catch (err: any) {
-                    setError(err?.message || "Could not start demo session.");
+                  } catch (firstErr: any) {
+                    // Retry once automatically in case Render free tier is waking up from sleep
+                    try {
+                      await new Promise((r) => setTimeout(r, 3500));
+                      await loginDemo();
+                      navigate("/");
+                    } catch (err: any) {
+                      setError(
+                        err?.message ||
+                          firstErr?.message ||
+                          "Could not start demo session. Please wait a few seconds and try again."
+                      );
+                    }
                   } finally {
                     setSubmitting(false);
                   }

@@ -40,10 +40,18 @@ export async function apiRequest<T>(
     headers["Authorization"] = `Bearer ${token}`;
   }
 
-  const res = await fetch(`${API_BASE}${path}`, {
-    ...options,
-    headers,
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}${path}`, {
+      ...options,
+      headers,
+    });
+  } catch {
+    throw new ApiError(
+      "Could not reach the server (it may be waking up from sleep — please wait ~20 seconds and try again).",
+      0
+    );
+  }
 
   if (!res.ok) {
     let detail = `Request failed (${res.status})`;
