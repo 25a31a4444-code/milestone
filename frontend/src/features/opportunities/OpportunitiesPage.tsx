@@ -453,9 +453,18 @@ export function OpportunitiesPage() {
                   const cds = opp.detail?.countdowns || {};
                   const regCd = cds.registration as { label: string; urgency: string } | null | undefined;
                   const evCd = cds.event as { label: string; urgency: string } | null | undefined;
-                  const regDeadlineText = imp.registration_deadline_display || (opp.deadline ? opp.deadline : "Not announced");
-                  const evStartText = imp.event_start_display || "Not announced";
-                  const evEndText = imp.event_end_display || "Not announced";
+                  const regDateText = imp.registration_deadline_display || (opp.deadline ? opp.deadline : "Not announced");
+                  const evStartText = imp.event_start_display as string | undefined;
+                  const evEndText = imp.event_end_display as string | undefined;
+                  const hasStart = evStartText && evStartText !== "Not announced";
+                  const hasEnd = evEndText && evEndText !== "Not announced";
+                  const hackDateText = hasStart && hasEnd
+                    ? `${evStartText} – ${evEndText}`
+                    : hasStart
+                      ? evStartText!
+                      : hasEnd
+                        ? `Ends ${evEndText}`
+                        : "Not announced";
                   const tzLabel = opp.detail?.event_timezone || "UTC";
 
                   return (
@@ -463,10 +472,10 @@ export function OpportunitiesPage() {
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
                           <div className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-[#55D9ED]">
-                            <CalendarClock className="h-3 w-3" /> Registration Deadline
+                            <CalendarClock className="h-3 w-3" /> Registration Date
                           </div>
-                          <div className="text-xs font-bold text-[#F5F7FF] mt-0.5">
-                            {regDeadlineText}
+                          <div className={`text-xs font-bold mt-0.5 ${regDateText === "Not announced" ? "text-[#7B88A6] italic" : "text-[#F5F7FF]"}`}>
+                            {regDateText}
                           </div>
                         </div>
                         {regCd ? (
@@ -478,33 +487,32 @@ export function OpportunitiesPage() {
                         )}
                       </div>
 
-                      <div className="grid grid-cols-2 gap-2 border-t border-white/8 pt-2 text-[11px]">
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/8 pt-2">
                         <div>
-                          <span className="text-[10px] text-[#7B88A6] block">Event Start</span>
-                          <span className="text-[#D8DFEE] font-medium">{evStartText}</span>
+                          <div className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-[#B9A0FF]">
+                            <Calendar className="h-3 w-3" /> Hackathon Date
+                          </div>
+                          <div className={`text-xs font-semibold mt-0.5 ${hackDateText === "Not announced" ? "text-[#7B88A6] italic" : "text-[#D8DFEE]"}`}>
+                            {hackDateText}
+                          </div>
                         </div>
-                        <div>
-                          <span className="text-[10px] text-[#7B88A6] block">Event End</span>
-                          <span className="text-[#D8DFEE] font-medium">{evEndText}</span>
-                        </div>
-                      </div>
-
-                      <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-                        {evCd ? (
+                        {evCd && (
                           <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium ${countdownBadgeStyle(evCd.urgency)}`}>
                             <Clock className="h-2.5 w-2.5" /> {evCd.label}
                           </span>
-                        ) : (
-                          <span className="text-[10px] text-[#7B88A6]">
-                            {opp.deadline_note || "Verify exact cycle dates on the official site."}
-                          </span>
                         )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                        <span className="text-[10px] text-[#7B88A6]">
+                          {opp.deadline_note || "Verify exact dates on the official site."}
+                        </span>
                         <button
                           type="button"
                           onClick={() => setDatesModalOpp(opp)}
                           className="text-[10px] font-semibold text-[#55D9ED] hover:underline"
                         >
-                          All 6 Dates →
+                          View Dates →
                         </button>
                       </div>
                     </div>
@@ -700,18 +708,29 @@ export function OpportunitiesPage() {
         const d = datesModalOpp.detail || {};
         const imp = d.important_dates || {};
         const cds = d.countdowns || {};
+        const evStart = imp.event_start_display as string | undefined;
+        const evEnd = imp.event_end_display as string | undefined;
+        const hasStart = Boolean(evStart && evStart !== "Not announced");
+        const hasEnd = Boolean(evEnd && evEnd !== "Not announced");
+        const hackDateValue = hasStart && hasEnd
+          ? `${evStart} – ${evEnd}`
+          : hasStart
+            ? evStart!
+            : hasEnd
+              ? `Ends ${evEnd}`
+              : "Not announced";
         const rows = [
-          { label: "Announcement Date", value: imp.announced_display || "Not announced", cd: null },
-          { label: "Registration Opening Date", value: imp.registration_start_display || "Not announced", cd: null },
           {
-            label: "Registration Closing Date",
+            label: "Registration Date",
             value: imp.registration_deadline_display || (datesModalOpp.deadline || "Not announced"),
             cd: cds.registration as { label: string; urgency: string } | null | undefined,
             highlight: true,
           },
-          { label: "Event Start Date", value: imp.event_start_display || "Not announced", cd: cds.event as { label: string; urgency: string } | null | undefined },
-          { label: "Event End Date", value: imp.event_end_display || "Not announced", cd: null },
-          { label: "Result Announcement Date (Optional)", value: imp.result_announced_display || "Not announced", cd: cds.result as { label: string; urgency: string } | null | undefined },
+          {
+            label: "Hackathon Date",
+            value: hackDateValue,
+            cd: cds.event as { label: string; urgency: string } | null | undefined,
+          },
         ];
 
         return (
