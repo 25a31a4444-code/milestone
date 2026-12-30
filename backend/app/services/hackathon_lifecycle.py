@@ -1,19 +1,22 @@
-"""Timezone-aware automatic Hackathon Lifecycle Management engine.
+"""Timezone-aware automatic Hackathon Lifecycle Management & Countdown engine.
 
 Invariants:
 - Comparisons always occur in UTC with timezone-aware datetimes.
+- Human-readable countdowns ("closes tomorrow", "closes today", "starts in 5 days")
+  are calculated against calendar dates in the **event's timezone** (IANA tz name).
 - Registration status and event status are calculated independently.
 - If registration closes while an event is already running, `event_status` remains
   `ONGOING` while `registration_status` becomes `CLOSED` (never overwritten).
 - Manual overrides (`CANCELLED`, `POSTPONED`) are respected across automated syncs
   until explicitly cleared back to automatic mode.
-- Rolling/annual directories without fixed dates default to `UPCOMING` +
-  `CHECK_OFFICIAL` rather than inventing fake dates.
+- Missing dates are NEVER invented; they serialize as `None` with display text
+  `"Not announced"` and no misleading countdowns.
 """
 from __future__ import annotations
 
 from datetime import datetime, timezone
 from typing import Any, Dict, Optional, Tuple
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from sqlalchemy.orm import Session
 
@@ -38,6 +41,171 @@ def _as_utc(dt: Optional[datetime]) -> Optional[datetime]:
     return dt.astimezone(timezone.utc)
 
 
+def resolve_event_timezone(tz_name: Optional[str]) -> Tuple[str, ZoneInfo]:
+    """Return a valid (IANA timezone name, ZoneInfo object), defaulting safely to UTC."""
+    candidate = (tz_name or "UTC").strip() or "UTC"
+    try:
+        return candidate, ZoneInfo(candidate)
+    except (ZoneInfoNotFoundError, KeyError, ValueError):
+        return "UTC", ZoneInfo("UTC")
+
+
+def _fmt_local(dt: Optional[datetime], tz: ZoneInfo) -> Optional[str]:
+    utc_dt = _as_utc(dt)
+    if utc_dt is None:
+        return None
+    local_dt = utc_dt.astimezone(tz)
+    return local_dt.strftime("%b %d, %Y · %I:%M %p %Z")
+
+
+def compute_hackathon_countdowns(
+    hack: Any,
+    now: Optional[datetime] = None,
+) -> Dict[str, Any]:
+    """Compute honest, event-timezone-aware countdowns. Never invent missing dates."""
+    ref_utc = _as_utc(now) or datetime.now(timezone.utc)
+    tz_name, tz = resolve_event_timezone(getattr(hack, "event_timezone", None))
+    ref_local_date = ref_utc.astimezone(tz).date()
+
+    announced = _as_utc(getattr(hack, "announced_at", None))
+    reg_start = _as_utc(getattr(hack, "registration_start_at", None))
+    reg_end = _as_utc(getattr(hack, "registration_deadline_at", None))
+    ev_start = _as_utc(getattr(hack, "event_start_at", None))
+    ev_end = _as_utc(getattr(hack, "event_end_at", None))
+    result_at = _as_utc(getattr(hack, "result_announced_at", None))
+
+    override = getattr(hack, "manual_status_override", None)
+    override_norm = override.upper().strip() if isinstance(override, str) and override.strip() else None
+
+    reg_cd: Optional[Dict[str, Any]] = None
+    event_cd: Optional[Dict[str, Any]] = None
+    result_cd: Optional[Dict[str, Any]] = None
+
+    if override_norm == "CANCELLED":
+        reg_cd = {"key": "cancelled", "label": "Registration cancelled", "days_remaining": None, "urgency": "closed"}
+        event_cd = {"key": "cancelled", "label": "Event cancelled", "days_remaining": None, "urgency": "closed"}
+    elif override_norm == "POSTPONED":
+        reg_cd = {"key": "postponed", "label": "New registration dates pending", "days_remaining": None, "urgency": "medium"}
+        event_cd = {"key": "postponed", "label": "Event postponed", "days_remaining": None, "urgency": "medium"}
+    else:
+        # Registration countdown
+        if reg_end is not None:
+            if ref_utc > reg_end:
+                reg_cd = {
+                    "key": "reg_passed",
+                    "label": "Registration deadline passed",
+                    "days_remaining": 0,
+                    "urgency": "closed",
+                }
+            else:
+                days = (reg_end.astimezone(tz).date() - ref_local_date).days
+                if days <= 0:
+                    reg_cd = {
+                        "key": "reg_today",
+                        "label": "Registration closes today",
+                        "days_remaining": 0,
+                        "urgency": "critical",
+                    }
+                elif days == 1:
+                    reg_cd = {
+                        "key": "reg_tomorrow",
+                        "label": "Registration closes tomorrow",
+                        "days_remaining": 1,
+                        "urgency": "high",
+                    }
+                else:
+                    urgency = "high" if days <= 3 else ("medium" if days <= 7 else "normal")
+                    reg_cd = {
+                        "key": "reg_in_days",
+                        "label": f"Registration closes in {days} days",
+                        "days_remaining": days,
+                        "urgency": urgency,
+                    }
+        elif reg_start is not None and ref_utc < reg_start:
+            days = (reg_start.astimezone(tz).date() - ref_local_date).days
+            if days <= 0:
+                lbl = "Registration opens today"
+            elif days == 1:
+                lbl = "Registration opens tomorrow"
+            else:
+                lbl = f"Registration opens in {days} days"
+            reg_cd = {"key": "reg_opens", "label": lbl, "days_remaining": max(days, 0), "urgency": "normal"}
+
+        # Event countdown
+        if ev_end is not None and ref_utc > ev_end:
+            event_cd = {"key": "event_completed", "label": "Event completed", "days_remaining": 0, "urgency": "closed"}
+        elif ev_start is not None and ref_utc >= ev_start:
+            event_cd = {"key": "event_ongoing", "label": "Event is currently ongoing", "days_remaining": 0, "urgency": "live"}
+        elif ev_start is not None:
+            days = (ev_start.astimezone(tz).date() - ref_local_date).days
+            if days <= 0:
+                lbl = "Event starts today"
+                urg = "critical"
+            elif days == 1:
+                lbl = "Event starts tomorrow"
+                urg = "high"
+            else:
+                lbl = f"Event starts in {days} days"
+                urg = "medium" if days <= 7 else "normal"
+            event_cd = {"key": "event_starts", "label": lbl, "days_remaining": max(days, 0), "urgency": urg}
+
+        # Optional result countdown
+        if result_at is not None:
+            if ref_utc >= result_at:
+                result_cd = {"key": "results_announced", "label": "Results announced", "days_remaining": 0, "urgency": "normal"}
+            else:
+                days = (result_at.astimezone(tz).date() - ref_local_date).days
+                if days <= 0:
+                    lbl = "Results announced today"
+                elif days == 1:
+                    lbl = "Results announced tomorrow"
+                else:
+                    lbl = f"Results in {days} days"
+                result_cd = {"key": "results_in_days", "label": lbl, "days_remaining": max(days, 0), "urgency": "normal"}
+
+    # Primary actionable countdown (never fabricated when dates are absent)
+    primary: Optional[Dict[str, Any]] = None
+    if override_norm in ("CANCELLED", "POSTPONED"):
+        primary = event_cd
+    elif event_cd and event_cd["key"] == "event_ongoing":
+        primary = event_cd
+    elif reg_cd and reg_cd["key"] in ("reg_today", "reg_tomorrow", "reg_in_days"):
+        primary = reg_cd
+    elif reg_cd and reg_cd["key"] == "reg_opens":
+        primary = reg_cd
+    elif event_cd and event_cd["key"] == "event_starts":
+        primary = event_cd
+    elif reg_cd and reg_cd["key"] == "reg_passed":
+        primary = reg_cd
+    elif event_cd and event_cd["key"] == "event_completed":
+        primary = event_cd
+
+    important_dates = {
+        "announced_at": announced.isoformat() if announced else None,
+        "announced_display": _fmt_local(announced, tz) or "Not announced",
+        "registration_start_at": reg_start.isoformat() if reg_start else None,
+        "registration_start_display": _fmt_local(reg_start, tz) or "Not announced",
+        "registration_deadline_at": reg_end.isoformat() if reg_end else None,
+        "registration_deadline_display": _fmt_local(reg_end, tz) or "Not announced",
+        "event_start_at": ev_start.isoformat() if ev_start else None,
+        "event_start_display": _fmt_local(ev_start, tz) or "Not announced",
+        "event_end_at": ev_end.isoformat() if ev_end else None,
+        "event_end_display": _fmt_local(ev_end, tz) or "Not announced",
+        "result_announced_at": result_at.isoformat() if result_at else None,
+        "result_announced_display": _fmt_local(result_at, tz) or "Not announced",
+        "event_timezone": tz_name,
+    }
+
+    return {
+        "event_timezone": tz_name,
+        "important_dates": important_dates,
+        "registration_countdown": reg_cd,
+        "event_countdown": event_cd,
+        "result_countdown": result_cd,
+        "primary_countdown": primary,
+    }
+
+
 def compute_hackathon_lifecycle(
     hack: Any,
     now: Optional[datetime] = None,
@@ -50,6 +218,8 @@ def compute_hackathon_lifecycle(
     override = getattr(hack, "manual_status_override", None)
     override_norm = override.upper().strip() if isinstance(override, str) and override.strip() else None
 
+    countdown_bundle = compute_hackathon_countdowns(hack, now=ref)
+
     # 1. Manual organizer/admin overrides take precedence
     if override_norm == "CANCELLED":
         return {
@@ -58,6 +228,7 @@ def compute_hackathon_lifecycle(
             "is_open_for_registration": False,
             "reason": getattr(hack, "status_note", None) or "Event cancelled by organizer/administrator.",
             "manual_override": True,
+            **countdown_bundle,
         }
     if override_norm == "POSTPONED":
         return {
@@ -66,6 +237,7 @@ def compute_hackathon_lifecycle(
             "is_open_for_registration": False,
             "reason": getattr(hack, "status_note", None) or "Event postponed; updated dates pending from organizer.",
             "manual_override": True,
+            **countdown_bundle,
         }
 
     # 2. Independent Registration Status calculation
@@ -109,6 +281,7 @@ def compute_hackathon_lifecycle(
         "is_open_for_registration": reg_status == "OPEN" and ev_status in ("UPCOMING", "ONGOING"),
         "reason": reason,
         "manual_override": False,
+        **countdown_bundle,
     }
 
 

@@ -43,6 +43,8 @@ def _upsert_subtype(db: Session, opp: Opportunity, detail: Dict[str, Any]) -> No
         row.prize_info = detail.get("prize_info")
         row.themes = detail.get("themes", [])
         row.event_window = detail.get("event_window")
+        if detail.get("event_timezone") and not row.event_timezone:
+            row.event_timezone = detail["event_timezone"]
         db.add(row)
     elif opp.category == "scholarship":
         row = opp.scholarship_detail or Scholarship(opportunity_id=opp.id)

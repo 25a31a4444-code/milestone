@@ -15,6 +15,7 @@ from app.services.hackathon_geo import GEO_TIERS, rank_hackathons
 from app.services.hackathon_lifecycle import (
     EVENT_STATUSES,
     apply_lifecycle_to_hackathon,
+    resolve_event_timezone,
     sync_all_hackathon_statuses,
 )
 from app.services.profile_helper import build_profile_dict, serialize_opportunity
@@ -33,10 +34,13 @@ class ApplicationUpdateRequest(BaseModel):
 class HackathonStatusUpdateRequest(BaseModel):
     manual_status_override: Optional[str] = None  # None / AUTO | CANCELLED | POSTPONED
     status_note: Optional[str] = None
+    announced_at: Optional[datetime] = None
     registration_start_at: Optional[datetime] = None
     registration_deadline_at: Optional[datetime] = None
     event_start_at: Optional[datetime] = None
     event_end_at: Optional[datetime] = None
+    result_announced_at: Optional[datetime] = None
+    event_timezone: Optional[str] = None
 
 
 def _user_maps(user: Optional[User], db: Session):
@@ -268,12 +272,26 @@ def update_hackathon_lifecycle(
 
     if payload.status_note is not None:
         h.status_note = payload.status_note
-    for dt_field in ("registration_start_at", "registration_deadline_at", "event_start_at", "event_end_at"):
+    if payload.event_timezone is not None:
+        resolved_name, _ = resolve_event_timezone(payload.event_timezone)
+        if payload.event_timezone.strip() and resolved_name == "UTC" and payload.event_timezone.strip().upper() != "UTC":
+            raise HTTPException(status_code=400, detail=f"Invalid IANA timezone: '{payload.event_timezone}'.")
+        h.event_timezone = resolved_name
+
+    _, active_tz = resolve_event_timezone(h.event_timezone)
+    for dt_field in (
+        "announced_at",
+        "registration_start_at",
+        "registration_deadline_at",
+        "event_start_at",
+        "event_end_at",
+        "result_announced_at",
+    ):
         val = getattr(payload, dt_field)
         if val is not None:
             if val.tzinfo is None:
-                val = val.replace(tzinfo=timezone.utc)
-            setattr(h, dt_field, val)
+                val = val.replace(tzinfo=active_tz)
+            setattr(h, dt_field, val.astimezone(timezone.utc))
 
     _, info = apply_lifecycle_to_hackathon(h)
     db.add(h)

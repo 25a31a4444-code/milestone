@@ -13,6 +13,9 @@ import {
   ChevronUp,
   Building2,
   Globe2,
+  Clock,
+  CalendarClock,
+  X,
 } from "lucide-react";
 import { apiRequest } from "../../lib/api";
 import { Badge, EmptyState, GlassCard, SourceBadge } from "../../components/ui/Shared";
@@ -68,13 +71,30 @@ const eventStatusTone = (st?: string): "green" | "cyan" | "amber" | "red" | "vio
 const regStatusLabel = (st?: string): string => {
   switch ((st || "").toUpperCase()) {
     case "OPEN":
-      return "Reg Open";
+      return "Registration Open";
     case "CLOSED":
-      return "Reg Closed";
+      return "Registration Closed";
     case "NOT_OPEN":
-      return "Reg Opens Soon";
+      return "Registration Opens Soon";
     default:
-      return "Check Official Dates";
+      return "Not announced";
+  }
+};
+
+const countdownBadgeStyle = (urgency?: string): string => {
+  switch (urgency) {
+    case "critical":
+      return "border-red-400/50 bg-red-500/15 text-red-200";
+    case "high":
+      return "border-amber-400/50 bg-amber-500/15 text-amber-200";
+    case "medium":
+      return "border-[#55D9ED]/45 bg-[#55D9ED]/12 text-[#BCEEF7]";
+    case "live":
+      return "border-emerald-400/50 bg-emerald-500/15 text-emerald-200";
+    case "closed":
+      return "border-white/12 bg-white/5 text-[#A7B0C5]";
+    default:
+      return "border-[#956BFF]/35 bg-[#956BFF]/12 text-[#DCD0FF]";
   }
 };
 
@@ -89,6 +109,7 @@ export function OpportunitiesPage() {
   const [syncing, setSyncing] = useState(false);
   const [syncMsg, setSyncMsg] = useState<string | null>(null);
   const [expandedId, setExpandedId] = useState<number | null>(null);
+  const [datesModalOpp, setDatesModalOpp] = useState<OpportunityItem | null>(null);
 
   const category = searchParams.get("category") || "all";
   const mode = searchParams.get("mode") || "all";
@@ -418,11 +439,77 @@ export function OpportunitiesPage() {
                   <span className="inline-flex items-center gap-1">
                     <MapPin className="h-3 w-3 text-[#55D9ED]" /> {opp.location}
                   </span>
-                  <span className="inline-flex items-center gap-1">
-                    <Calendar className="h-3 w-3 text-[#B9A0FF]" />
-                    {opp.deadline ? `Deadline: ${opp.deadline}` : opp.deadline_note || "Verify on official site"}
-                  </span>
+                  {!isHack && (
+                    <span className="inline-flex items-center gap-1">
+                      <Calendar className="h-3 w-3 text-[#B9A0FF]" />
+                      {opp.deadline ? `Deadline: ${opp.deadline}` : opp.deadline_note || "Verify on official site"}
+                    </span>
+                  )}
                 </div>
+
+                {/* Prominent Hackathon Dates & Countdown Box */}
+                {isHack && (() => {
+                  const imp = opp.detail?.important_dates || {};
+                  const cds = opp.detail?.countdowns || {};
+                  const regCd = cds.registration as { label: string; urgency: string } | null | undefined;
+                  const evCd = cds.event as { label: string; urgency: string } | null | undefined;
+                  const regDeadlineText = imp.registration_deadline_display || (opp.deadline ? opp.deadline : "Not announced");
+                  const evStartText = imp.event_start_display || "Not announced";
+                  const evEndText = imp.event_end_display || "Not announced";
+                  const tzLabel = opp.detail?.event_timezone || "UTC";
+
+                  return (
+                    <div className="rounded-xl border border-[#55D9ED]/22 bg-[#0B1222]/80 p-3 space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <div className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-[#55D9ED]">
+                            <CalendarClock className="h-3 w-3" /> Registration Deadline
+                          </div>
+                          <div className="text-xs font-bold text-[#F5F7FF] mt-0.5">
+                            {regDeadlineText}
+                          </div>
+                        </div>
+                        {regCd ? (
+                          <span className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[10px] font-semibold ${countdownBadgeStyle(regCd.urgency)}`}>
+                            <Clock className="h-2.5 w-2.5" /> {regCd.label}
+                          </span>
+                        ) : (
+                          <span className="text-[10px] text-[#7B88A6]">TZ: {tzLabel}</span>
+                        )}
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2 border-t border-white/8 pt-2 text-[11px]">
+                        <div>
+                          <span className="text-[10px] text-[#7B88A6] block">Event Start</span>
+                          <span className="text-[#D8DFEE] font-medium">{evStartText}</span>
+                        </div>
+                        <div>
+                          <span className="text-[10px] text-[#7B88A6] block">Event End</span>
+                          <span className="text-[#D8DFEE] font-medium">{evEndText}</span>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                        {evCd ? (
+                          <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium ${countdownBadgeStyle(evCd.urgency)}`}>
+                            <Clock className="h-2.5 w-2.5" /> {evCd.label}
+                          </span>
+                        ) : (
+                          <span className="text-[10px] text-[#7B88A6]">
+                            {opp.deadline_note || "Verify exact cycle dates on the official site."}
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setDatesModalOpp(opp)}
+                          className="text-[10px] font-semibold text-[#55D9ED] hover:underline"
+                        >
+                          All 6 Dates →
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 {opp.required_skills.length > 0 && (
                   <div className="flex flex-wrap gap-1">
@@ -604,6 +691,114 @@ export function OpportunitiesPage() {
         return (
           <div className="grid gap-4 md:grid-cols-2">
             {items.map(renderCard)}
+          </div>
+        );
+      })()}
+
+      {/* Hackathon Important Dates Detail Modal */}
+      {datesModalOpp && (() => {
+        const d = datesModalOpp.detail || {};
+        const imp = d.important_dates || {};
+        const cds = d.countdowns || {};
+        const rows = [
+          { label: "Announcement Date", value: imp.announced_display || "Not announced", cd: null },
+          { label: "Registration Opening Date", value: imp.registration_start_display || "Not announced", cd: null },
+          {
+            label: "Registration Closing Date",
+            value: imp.registration_deadline_display || (datesModalOpp.deadline || "Not announced"),
+            cd: cds.registration as { label: string; urgency: string } | null | undefined,
+            highlight: true,
+          },
+          { label: "Event Start Date", value: imp.event_start_display || "Not announced", cd: cds.event as { label: string; urgency: string } | null | undefined },
+          { label: "Event End Date", value: imp.event_end_display || "Not announced", cd: null },
+          { label: "Result Announcement Date (Optional)", value: imp.result_announced_display || "Not announced", cd: cds.result as { label: string; urgency: string } | null | undefined },
+        ];
+
+        return (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+            onClick={() => setDatesModalOpp(null)}
+          >
+            <div
+              className="glass-card w-full max-w-lg rounded-2xl border border-[#55D9ED]/30 p-5 space-y-4 shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <div className="flex flex-wrap items-center gap-1.5 mb-1">
+                    {d.event_status && (
+                      <Badge tone={eventStatusTone(d.event_status)}>
+                        Event: {String(d.event_status).replace("_", " ")}
+                      </Badge>
+                    )}
+                    {d.registration_status && (
+                      <Badge tone={d.registration_status === "OPEN" ? "green" : d.registration_status === "CLOSED" ? "red" : "slate"}>
+                        {regStatusLabel(d.registration_status)}
+                      </Badge>
+                    )}
+                  </div>
+                  <h3 className="text-base font-bold text-[#F5F7FF]">{datesModalOpp.title}</h3>
+                  <p className="text-xs text-[#A7B0C5]">
+                    {datesModalOpp.organization} · {datesModalOpp.location} · Timezone: <strong className="text-[#BCEEF7]">{d.event_timezone || "UTC"}</strong>
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDatesModalOpp(null)}
+                  aria-label="Close dates modal"
+                  className="rounded-lg p-1 text-[#A7B0C5] hover:bg-white/10 hover:text-white"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="space-y-2">
+                {rows.map((row) => (
+                  <div
+                    key={row.label}
+                    className={`rounded-xl border px-3 py-2.5 flex flex-wrap items-center justify-between gap-2 ${
+                      row.highlight
+                        ? "border-[#55D9ED]/45 bg-[#55D9ED]/10"
+                        : "border-white/10 bg-[#0B1222]/70"
+                    }`}
+                  >
+                    <div>
+                      <div className={`text-[10px] font-semibold uppercase tracking-wider ${row.highlight ? "text-[#55D9ED]" : "text-[#7B88A6]"}`}>
+                        {row.label}
+                      </div>
+                      <div className={`text-xs font-semibold mt-0.5 ${row.value === "Not announced" ? "text-[#7B88A6] italic" : "text-[#F5F7FF]"}`}>
+                        {row.value}
+                      </div>
+                    </div>
+                    {row.cd && (
+                      <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${countdownBadgeStyle(row.cd.urgency)}`}>
+                        <Clock className="h-2.5 w-2.5" /> {row.cd.label}
+                      </span>
+                    )}
+                  </div>
+                ))}
+              </div>
+
+              {d.status_reason && (
+                <p className="text-[11px] text-[#A7B0C5] bg-white/5 rounded-lg px-3 py-2">
+                  <strong className="text-[#F5F7FF]">Status note:</strong> {d.status_reason}
+                </p>
+              )}
+
+              <div className="flex items-center justify-between gap-2 border-t border-white/10 pt-3">
+                <span className="text-[10px] text-[#7B88A6]">
+                  Missing dates are never invented. Last verified: {datesModalOpp.last_verified_at || "N/A"}
+                </span>
+                <a
+                  href={datesModalOpp.official_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="btn-primary px-3.5 py-1.5 text-xs shrink-0"
+                >
+                  Official Portal <ExternalLink className="h-3.5 w-3.5" />
+                </a>
+              </div>
+            </div>
           </div>
         );
       })()}
