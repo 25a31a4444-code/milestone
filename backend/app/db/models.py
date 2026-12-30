@@ -276,6 +276,19 @@ class Hackathon(Base):
     prize_info: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
     themes: Mapped[List[str]] = mapped_column(JSON, default=list, nullable=False)
     event_window: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    # Timezone-aware lifecycle fields
+    registration_start_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    registration_deadline_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    event_start_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    event_end_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    event_status: Mapped[str] = mapped_column(String(30), default="UPCOMING", nullable=False, index=True)
+    # UPCOMING | REGISTRATION_CLOSED | ONGOING | COMPLETED | CANCELLED | POSTPONED
+    registration_status: Mapped[str] = mapped_column(String(30), default="CHECK_OFFICIAL", nullable=False)
+    # NOT_OPEN | OPEN | CLOSED | CHECK_OFFICIAL
+    manual_status_override: Mapped[Optional[str]] = mapped_column(String(30), nullable=True)
+    # None (auto) | CANCELLED | POSTPONED
+    status_note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    status_updated_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
 
     opportunity: Mapped["Opportunity"] = relationship(back_populates="hackathon_detail")
 

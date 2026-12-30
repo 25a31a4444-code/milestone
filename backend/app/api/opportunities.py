@@ -9,8 +9,13 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user, get_optional_user
 from app.automation.jobs import run_opportunity_feed_sync
-from app.db.models import Application, Opportunity, SavedOpportunity, User
+from app.db.models import Application, Hackathon, Opportunity, SavedOpportunity, User
 from app.db.session import get_db
+from app.services.hackathon_lifecycle import (
+    EVENT_STATUSES,
+    apply_lifecycle_to_hackathon,
+    sync_all_hackathon_statuses,
+)
 from app.services.profile_helper import build_profile_dict, serialize_opportunity
 
 router = APIRouter(tags=["Opportunities & Tracking"])
@@ -22,6 +27,15 @@ class ApplicationUpdateRequest(BaseModel):
     status: str
     notes: Optional[str] = None
     next_step: Optional[str] = None
+
+
+class HackathonStatusUpdateRequest(BaseModel):
+    manual_status_override: Optional[str] = None  # None / AUTO | CANCELLED | POSTPONED
+    status_note: Optional[str] = None
+    registration_start_at: Optional[datetime] = None
+    registration_deadline_at: Optional[datetime] = None
+    event_start_at: Optional[datetime] = None
+    event_end_at: Optional[datetime] = None
 
 
 def _user_maps(user: Optional[User], db: Session):
@@ -37,6 +51,8 @@ def _user_maps(user: Optional[User], db: Session):
 def list_opportunities(
     category: Optional[str] = Query(default=None),
     mode: Optional[str] = Query(default=None),
+    event_status: Optional[str] = Query(default=None),
+    registration_status: Optional[str] = Query(default=None),
     location: Optional[str] = Query(default=None),
     q: Optional[str] = Query(default=None),
     skill: Optional[str] = Query(default=None),
@@ -59,8 +75,18 @@ def list_opportunities(
     opps = query.all()
     results = [serialize_opportunity(o, profile, saved_ids, app_map) for o in opps]
 
-    if not include_expired:
+    if not include_expired and not event_status:
         results = [r for r in results if not r["is_expired"]]
+
+    if event_status and event_status.upper() != "ALL":
+        target_ev = event_status.upper().strip()
+        results = [r for r in results if (r.get("detail", {}).get("event_status") or "").upper() == target_ev]
+
+    if registration_status and registration_status.upper() != "ALL":
+        target_reg = registration_status.upper().strip()
+        results = [
+            r for r in results if (r.get("detail", {}).get("registration_status") or "").upper() == target_reg
+        ]
 
     if location and location.strip():
         loc_low = location.strip().lower()
@@ -107,6 +133,103 @@ def global_search(
     db: Session = Depends(get_db),
 ):
     return list_opportunities(category=category, q=q, user=user, db=db)
+
+
+@router.get("/hackathons")
+def list_hackathons_with_lifecycle(
+    mode: Optional[str] = Query(default=None),
+    event_status: Optional[str] = Query(default=None),
+    registration_status: Optional[str] = Query(default=None),
+    q: Optional[str] = Query(default=None),
+    sort: str = Query(default="match"),
+    user: Optional[User] = Depends(get_optional_user),
+    db: Session = Depends(get_db),
+):
+    all_hacks = list_opportunities(
+        category="hackathon",
+        mode=mode,
+        event_status=None,
+        registration_status=None,
+        location=None,
+        q=None,
+        skill=None,
+        source_type=None,
+        include_expired=True,
+        sort=sort,
+        user=user,
+        db=db,
+    )["items"]
+    counts = {st: 0 for st in EVENT_STATUSES}
+    for h in all_hacks:
+        st = (h.get("detail", {}).get("event_status") or "UPCOMING").upper()
+        if st in counts:
+            counts[st] += 1
+
+    filtered = list_opportunities(
+        category="hackathon",
+        mode=mode,
+        event_status=event_status,
+        registration_status=registration_status,
+        location=None,
+        q=q,
+        skill=None,
+        source_type=None,
+        include_expired=True,
+        sort=sort,
+        user=user,
+        db=db,
+    )["items"]
+    return {"items": filtered, "total": len(filtered), "status_counts": counts}
+
+
+@router.post("/hackathons/{opp_id}/status")
+def update_hackathon_lifecycle(
+    opp_id: int,
+    payload: HackathonStatusUpdateRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    opp = db.query(Opportunity).filter(Opportunity.id == opp_id, Opportunity.category == "hackathon").first()
+    if not opp or not opp.hackathon_detail:
+        raise HTTPException(status_code=404, detail="Hackathon not found.")
+
+    h = opp.hackathon_detail
+    if payload.manual_status_override is not None:
+        raw = payload.manual_status_override.strip().upper()
+        if raw in ("", "AUTO", "NONE"):
+            h.manual_status_override = None
+        elif raw in ("CANCELLED", "POSTPONED"):
+            h.manual_status_override = raw
+        else:
+            raise HTTPException(status_code=400, detail="manual_status_override must be AUTO, CANCELLED, or POSTPONED.")
+
+    if payload.status_note is not None:
+        h.status_note = payload.status_note
+    for dt_field in ("registration_start_at", "registration_deadline_at", "event_start_at", "event_end_at"):
+        val = getattr(payload, dt_field)
+        if val is not None:
+            if val.tzinfo is None:
+                val = val.replace(tzinfo=timezone.utc)
+            setattr(h, dt_field, val)
+
+    _, info = apply_lifecycle_to_hackathon(h)
+    db.add(h)
+    db.commit()
+    db.refresh(opp)
+    profile, saved_ids, app_map = _user_maps(user, db)
+    return {
+        "status": "updated",
+        "lifecycle": info,
+        "hackathon": serialize_opportunity(opp, profile, saved_ids, app_map),
+    }
+
+
+@router.post("/hackathons/lifecycle/sync")
+def trigger_hackathon_lifecycle_sync(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    return sync_all_hackathon_statuses(db, trigger="manual")
 
 
 @router.get("/opportunities/{opp_id}")

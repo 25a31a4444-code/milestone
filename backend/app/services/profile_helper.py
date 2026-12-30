@@ -105,11 +105,26 @@ def serialize_opportunity(
             "season": opp.internship_detail.season,
         }
     elif opp.category == "hackathon" and opp.hackathon_detail:
+        from app.services.hackathon_lifecycle import compute_hackathon_lifecycle
+
+        h = opp.hackathon_detail
+        lc = compute_hackathon_lifecycle(h)
         detail = {
-            "team_size": opp.hackathon_detail.team_size,
-            "prize_info": opp.hackathon_detail.prize_info,
-            "themes": opp.hackathon_detail.themes or [],
-            "event_window": opp.hackathon_detail.event_window,
+            "team_size": h.team_size,
+            "prize_info": h.prize_info,
+            "themes": h.themes or [],
+            "event_window": h.event_window,
+            "registration_start_at": h.registration_start_at.isoformat() if h.registration_start_at else None,
+            "registration_deadline_at": h.registration_deadline_at.isoformat() if h.registration_deadline_at else None,
+            "event_start_at": h.event_start_at.isoformat() if h.event_start_at else None,
+            "event_end_at": h.event_end_at.isoformat() if h.event_end_at else None,
+            "event_status": lc["event_status"],
+            "registration_status": lc["registration_status"],
+            "is_open_for_registration": lc["is_open_for_registration"],
+            "manual_status_override": h.manual_status_override,
+            "status_note": h.status_note,
+            "status_reason": lc["reason"],
+            "status_updated_at": h.status_updated_at.isoformat() if h.status_updated_at else None,
         }
     elif opp.category == "scholarship" and opp.scholarship_detail:
         detail = {

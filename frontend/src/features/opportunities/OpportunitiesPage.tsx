@@ -34,6 +34,48 @@ const MODE_CHIPS = [
   { key: "remote", label: "Remote" },
 ];
 
+const EVENT_STATUS_CHIPS = [
+  { key: "ALL", label: "All Statuses" },
+  { key: "UPCOMING", label: "Upcoming" },
+  { key: "ONGOING", label: "Ongoing" },
+  { key: "REGISTRATION_CLOSED", label: "Reg Closed" },
+  { key: "POSTPONED", label: "Postponed" },
+  { key: "COMPLETED", label: "Completed" },
+  { key: "CANCELLED", label: "Cancelled" },
+];
+
+const eventStatusTone = (st?: string): "green" | "cyan" | "amber" | "red" | "violet" | "slate" => {
+  switch ((st || "").toUpperCase()) {
+    case "UPCOMING":
+      return "cyan";
+    case "ONGOING":
+      return "green";
+    case "REGISTRATION_CLOSED":
+      return "amber";
+    case "POSTPONED":
+      return "violet";
+    case "CANCELLED":
+      return "red";
+    case "COMPLETED":
+      return "slate";
+    default:
+      return "slate";
+  }
+};
+
+const regStatusLabel = (st?: string): string => {
+  switch ((st || "").toUpperCase()) {
+    case "OPEN":
+      return "Reg Open";
+    case "CLOSED":
+      return "Reg Closed";
+    case "NOT_OPEN":
+      return "Reg Opens Soon";
+    default:
+      return "Check Official Dates";
+  }
+};
+
 const APP_STATUSES = ["interested", "saved", "applied", "interview", "selected", "rejected"];
 
 export function OpportunitiesPage() {
@@ -46,6 +88,7 @@ export function OpportunitiesPage() {
 
   const category = searchParams.get("category") || "all";
   const mode = searchParams.get("mode") || "all";
+  const eventStatus = (searchParams.get("event_status") || "ALL").toUpperCase();
   const initialQ = searchParams.get("q") || "";
   const [q, setQ] = useState(initialQ);
   const [locationFilter, setLocationFilter] = useState("");
@@ -59,6 +102,13 @@ export function OpportunitiesPage() {
     setSearchParams(next);
   };
 
+  const setEventStatusFilter = (nextStatus: string) => {
+    const next = new URLSearchParams(searchParams);
+    if (nextStatus === "ALL") next.delete("event_status");
+    else next.set("event_status", nextStatus);
+    setSearchParams(next);
+  };
+
   useEffect(() => {
     setQ(searchParams.get("q") || "");
   }, [searchParams]);
@@ -68,6 +118,7 @@ export function OpportunitiesPage() {
     const params = new URLSearchParams();
     if (category && category !== "all") params.set("category", category);
     if (mode !== "all") params.set("mode", mode);
+    if (eventStatus && eventStatus !== "ALL") params.set("event_status", eventStatus);
     if (q.trim()) params.set("q", q.trim());
     if (locationFilter.trim()) params.set("location", locationFilter.trim());
     if (skillFilter.trim()) params.set("skill", skillFilter.trim());
@@ -83,7 +134,7 @@ export function OpportunitiesPage() {
   useEffect(() => {
     fetchItems().catch(() => setLoading(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [category, mode, sort]);
+  }, [category, mode, eventStatus, sort]);
 
   const syncFeeds = async () => {
     setSyncing(true);
@@ -190,6 +241,30 @@ export function OpportunitiesPage() {
         })}
       </div>
 
+      {/* Hackathon Lifecycle Status Filter Chips */}
+      {category === "hackathon" && (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-[11px] font-medium uppercase tracking-wider text-[#7B88A6]">Status:</span>
+          {EVENT_STATUS_CHIPS.map((st) => {
+            const active = eventStatus === st.key;
+            return (
+              <button
+                key={st.key}
+                type="button"
+                onClick={() => setEventStatusFilter(st.key)}
+                className={`rounded-full px-3 py-1 text-[11px] font-medium transition ${
+                  active
+                    ? "border border-[#956BFF]/65 bg-[#956BFF]/22 text-white"
+                    : "border border-white/10 bg-[#0B1222]/60 text-[#A7B0C5] hover:border-[#956BFF]/35 hover:text-white"
+                }`}
+              >
+                {st.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       {/* Filter Bar */}
       <GlassCard className="p-4">
         <form
@@ -276,6 +351,16 @@ export function OpportunitiesPage() {
                       <div className="flex flex-wrap items-center gap-1.5 mb-1.5">
                         <Badge tone="violet" className="capitalize">{opp.category}</Badge>
                         <Badge tone="slate" className="capitalize">{opp.mode}</Badge>
+                        {opp.category === "hackathon" && opp.detail?.event_status && (
+                          <Badge tone={eventStatusTone(opp.detail.event_status)}>
+                            {String(opp.detail.event_status).replace("_", " ")}
+                          </Badge>
+                        )}
+                        {opp.category === "hackathon" && opp.detail?.registration_status && (
+                          <Badge tone={opp.detail.registration_status === "OPEN" ? "green" : opp.detail.registration_status === "CLOSED" ? "red" : "slate"}>
+                            {regStatusLabel(opp.detail.registration_status)}
+                          </Badge>
+                        )}
                         <SourceBadge sourceType={opp.source_type} sourceName={opp.source_name.split(" ")[0]} />
                       </div>
                       <h3 className="text-base font-bold text-[#F5F7FF] leading-snug">{opp.title}</h3>

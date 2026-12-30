@@ -15,8 +15,20 @@ def run_hackathon_agent(profile_data: Dict[str, Any], db: Session, query: str) -
         .all()
     )
     ranked: List[Dict[str, Any]] = [serialize_opportunity(o, profile_data) for o in opps]
-    ranked = [r for r in ranked if not r["is_expired"]]
-    ranked.sort(key=lambda x: (x["match"]["match_score"] if x["match"] else 0), reverse=True)
+    # Exclude cancelled and completed events from active recommendations
+    ranked = [
+        r
+        for r in ranked
+        if not r["is_expired"]
+        and (r.get("detail", {}).get("event_status") or "UPCOMING") not in ("CANCELLED", "COMPLETED")
+    ]
+    # Prioritize UPCOMING (open reg) and ONGOING hackathons first
+    def _priority(item: Dict[str, Any]) -> tuple:
+        st = item.get("detail", {}).get("event_status") or "UPCOMING"
+        rank = 0 if st == "UPCOMING" else 1 if st == "ONGOING" else 2
+        return (rank, -(item["match"]["match_score"] if item["match"] else 0))
+
+    ranked.sort(key=_priority)
     top = ranked[:4]
 
     lines = []

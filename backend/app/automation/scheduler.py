@@ -18,6 +18,17 @@ logger = logging.getLogger(__name__)
 _scheduler: AsyncIOScheduler | None = None
 
 
+def _scheduled_hackathon_sync() -> None:
+    from app.db.session import SessionLocal
+    from app.services.hackathon_lifecycle import sync_all_hackathon_statuses
+
+    db = SessionLocal()
+    try:
+        sync_all_hackathon_statuses(db, trigger="scheduled")
+    finally:
+        db.close()
+
+
 def start_scheduler() -> None:
     global _scheduler
     settings = get_settings()
@@ -55,6 +66,13 @@ def start_scheduler() -> None:
         "interval",
         hours=max(1, settings.OPPORTUNITY_SYNC_HOURS),
         id="opportunity_feed_sync",
+        replace_existing=True,
+    )
+    _scheduler.add_job(
+        _scheduled_hackathon_sync,
+        "interval",
+        minutes=30,
+        id="hackathon_lifecycle_sync",
         replace_existing=True,
     )
     _scheduler.start()

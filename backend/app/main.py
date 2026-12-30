@@ -17,6 +17,7 @@ from app.db.session import SessionLocal, engine
 from app.ml.engine import load_ml_bundle
 from app.services.llm_client import get_llm_status
 from app.services.opportunities_sync import seed_curated_opportunities
+from app.services.hackathon_lifecycle import sync_all_hackathon_statuses
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
 logger = logging.getLogger(__name__)
@@ -33,6 +34,8 @@ async def lifespan(_app: FastAPI):
     try:
         added = seed_curated_opportunities(db)
         logger.info("Verified catalog ready (%d newly added).", added)
+        hc_sync = sync_all_hackathon_statuses(db, trigger="event")
+        logger.info("Hackathon lifecycle synced (%s).", hc_sync["status_counts"])
         l_counts = seed_learning_catalog(db)
         logger.info("Verified learning catalog ready (%s).", l_counts)
         if db.query(learning_models.ModelEvaluation).count() == 0:
