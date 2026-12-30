@@ -1,13 +1,14 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
-from typing import Optional
+from datetime import date, datetime, timezone
+from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
-from app.db.models import Opportunity, RoadmapItem, Skill, StudentSkill, User
+from app.db.models import CareerPreference, Opportunity, RoadmapItem, Skill, StudentSkill, User
 from app.db.session import get_db
 from app.ml.engine import (
     analyze_skill_gap,
@@ -18,6 +19,11 @@ from app.ml.engine import (
 from app.ml.taxonomy import CAREER_ROLES, get_all_canonical_skills, normalize_skill
 from app.ml.train import train_models
 from app.services.profile_helper import build_profile_dict
+from app.services.roadmap_engine import (
+    build_detailed_skill_gap,
+    compute_meaningful_gamification,
+    generate_personalized_roadmap,
+)
 
 router = APIRouter(tags=["ML, Skills & Careers"])
 
@@ -114,7 +120,167 @@ def get_skill_gap(
     db.commit()
 
     gap["roadmap"] = persisted_roadmap
+    # Enrich with structured 5-level skill matrix, prerequisites, priorities & adaptive alerts
+    detailed = build_detailed_skill_gap(db, user, gap["target_role_id"])
+    gap["skill_matrix"] = detailed["skill_matrix"]
+    gap["dependency_edges"] = detailed["dependency_edges"]
+    gap["summary_buckets"] = detailed["summary_buckets"]
+    gap["priority_counts"] = detailed["priority_counts"]
+    gap["adaptive_alerts"] = detailed["adaptive_alerts"]
     return gap
+
+
+class RoadmapGenerateRequest(BaseModel):
+    role: Optional[str] = None
+    daily_hours: float = Field(default=1.5, ge=0.5, le=12.0)
+    pace: str = "steady"  # relaxed | steady | intensive
+    experience_level: str = "beginner"  # beginner | intermediate | advanced
+    target_date: Optional[date] = None
+
+
+class CustomRoadmapAddRequest(BaseModel):
+    target_role: str
+    skill_name: str = Field(min_length=1, max_length=120)
+    priority: str = "medium"
+    estimated_hours: int = Field(default=6, ge=1, le=200)
+    resource_title: Optional[str] = None
+    resource_url: Optional[str] = None
+
+
+class CustomRoadmapReorderRequest(BaseModel):
+    ordered_ids: List[int]
+
+
+class MultiGoalRequest(BaseModel):
+    target_role: str
+    secondary_roles: List[str] = Field(default_factory=list)
+
+
+@router.post("/skills/roadmap/generate")
+def generate_ai_roadmap(
+    payload: RoadmapGenerateRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    profile = build_profile_dict(user, db)
+    role_ref = payload.role or profile.get("target_role") or "software-engineer"
+    return generate_personalized_roadmap(
+        db,
+        user,
+        role_ref,
+        daily_hours=payload.daily_hours,
+        pace=payload.pace,
+        experience_level=payload.experience_level,
+        target_date=payload.target_date,
+    )
+
+
+@router.post("/skills/roadmap/custom", status_code=201)
+def add_custom_roadmap_item(
+    payload: CustomRoadmapAddRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    norm = normalize_skill(payload.skill_name)
+    existing = (
+        db.query(RoadmapItem)
+        .filter(
+            RoadmapItem.user_id == user.id,
+            RoadmapItem.target_role == payload.target_role,
+            RoadmapItem.skill_name.ilike(norm),
+        )
+        .first()
+    )
+    if existing:
+        raise HTTPException(status_code=409, detail="This skill is already in your roadmap for this role.")
+
+    max_order = (
+        db.query(RoadmapItem)
+        .filter(RoadmapItem.user_id == user.id, RoadmapItem.target_role == payload.target_role)
+        .count()
+    )
+    item = RoadmapItem(
+        user_id=user.id,
+        target_role=payload.target_role,
+        skill_name=norm,
+        phase_order=max_order + 1,
+        priority=payload.priority.lower() if payload.priority.lower() in ("high", "medium", "low") else "medium",
+        estimated_hours=payload.estimated_hours,
+        resource_title=payload.resource_title or f"Custom study goal: {norm}",
+        resource_url=payload.resource_url or "https://roadmap.sh/",
+        completed=False,
+    )
+    db.add(item)
+    db.commit()
+    db.refresh(item)
+    return {
+        "id": item.id,
+        "phase_order": item.phase_order,
+        "skill_name": item.skill_name,
+        "priority": item.priority,
+        "estimated_hours": item.estimated_hours,
+        "resource_title": item.resource_title,
+        "resource_url": item.resource_url,
+        "completed": item.completed,
+    }
+
+
+@router.delete("/skills/roadmap/{item_id}")
+def delete_custom_roadmap_item(
+    item_id: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    item = db.query(RoadmapItem).filter(RoadmapItem.id == item_id, RoadmapItem.user_id == user.id).first()
+    if not item:
+        raise HTTPException(status_code=404, detail="Roadmap item not found.")
+    db.delete(item)
+    db.commit()
+    return {"status": "deleted", "id": item_id}
+
+
+@router.put("/skills/roadmap/reorder")
+def reorder_roadmap_items(
+    payload: CustomRoadmapReorderRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    rows = db.query(RoadmapItem).filter(RoadmapItem.user_id == user.id).all()
+    by_id = {r.id: r for r in rows}
+    for idx, rid in enumerate(payload.ordered_ids, start=1):
+        if rid in by_id:
+            by_id[rid].phase_order = idx
+            db.add(by_id[rid])
+    db.commit()
+    return {"status": "reordered"}
+
+
+@router.get("/skills/multi-goal")
+def get_multi_goals(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    pref = user.career_preference
+    return {
+        "target_role": pref.target_role if pref else None,
+        "secondary_roles": list(pref.secondary_roles or []) if pref else [],
+    }
+
+
+@router.post("/skills/multi-goal")
+def save_multi_goals(
+    payload: MultiGoalRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    pref = user.career_preference or CareerPreference(user_id=user.id)
+    pref.target_role = payload.target_role
+    pref.secondary_roles = [r for r in payload.secondary_roles if r != payload.target_role][:4]
+    db.add(pref)
+    db.commit()
+    return {"target_role": pref.target_role, "secondary_roles": pref.secondary_roles}
+
+
+@router.get("/skills/gamification")
+def get_gamification(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    return compute_meaningful_gamification(db, user)
 
 
 @router.post("/skills/roadmap/{item_id}/toggle")
