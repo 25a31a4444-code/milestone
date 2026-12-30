@@ -11,6 +11,8 @@ import {
   MapPin,
   ChevronDown,
   ChevronUp,
+  Building2,
+  Globe2,
 } from "lucide-react";
 import { apiRequest } from "../../lib/api";
 import { Badge, EmptyState, GlassCard, SourceBadge } from "../../components/ui/Shared";
@@ -81,6 +83,8 @@ const APP_STATUSES = ["interested", "saved", "applied", "interview", "selected",
 export function OpportunitiesPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [items, setItems] = useState<OpportunityItem[]>([]);
+  const [inPersonItems, setInPersonItems] = useState<OpportunityItem[]>([]);
+  const [onlineItems, setOnlineItems] = useState<OpportunityItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
   const [syncMsg, setSyncMsg] = useState<string | null>(null);
@@ -124,8 +128,20 @@ export function OpportunitiesPage() {
     if (skillFilter.trim()) params.set("skill", skillFilter.trim());
     params.set("sort", sort);
     try {
-      const res = await apiRequest<{ items: OpportunityItem[]; total: number }>(`/opportunities?${params.toString()}`);
+      const res = await apiRequest<{
+        items: OpportunityItem[];
+        in_person_items?: OpportunityItem[];
+        online_items?: OpportunityItem[];
+        total: number;
+      }>(`/opportunities?${params.toString()}`);
       setItems(res.items);
+      if (res.in_person_items || res.online_items) {
+        setInPersonItems(res.in_person_items || []);
+        setOnlineItems(res.online_items || []);
+      } else {
+        setInPersonItems([]);
+        setOnlineItems([]);
+      }
     } finally {
       setLoading(false);
     }
@@ -304,7 +320,7 @@ export function OpportunitiesPage() {
           />
           <div className="flex gap-2 md:col-span-2">
             <select className="input-dark flex-1" value={sort} onChange={(e) => setSort(e.target.value)}>
-              <option value="match">Best Match</option>
+              <option value="match">{category === "hackathon" ? "Geo Priority" : "Best Match"}</option>
               <option value="deadline">Deadline</option>
               <option value="recent">Verified</option>
               <option value="title">A–Z</option>
@@ -314,176 +330,283 @@ export function OpportunitiesPage() {
         </form>
       </GlassCard>
 
-      {/* Results */}
-      {loading ? (
-        <div className="grid gap-4 md:grid-cols-2">
-          {[1, 2, 3, 4].map((k) => (
-            <div key={k} className="glass-card h-56 animate-pulse rounded-2xl" />
-          ))}
-        </div>
-      ) : items.length === 0 ? (
-        <EmptyState
-          title="No matching opportunities found"
-          description="Try broadening your keyword, mode, location, or skill filter — or sync live public API feeds."
-          action={
-            <button
-              onClick={() => {
-                setQ("");
-                setLocationFilter("");
-                setSkillFilter("");
-                setSearchParams({ category: "all" });
-              }}
-              className="btn-secondary text-xs"
-            >
-              Reset Filters
-            </button>
-          }
-        />
-      ) : (
-        <div className="grid gap-4 md:grid-cols-2">
-          {items.map((opp) => {
-            const expanded = expandedId === opp.id;
-            return (
-              <GlassCard key={opp.id} hover className="flex flex-col justify-between gap-4">
-                <div className="space-y-3">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-1.5 mb-1.5">
-                        <Badge tone="violet" className="capitalize">{opp.category}</Badge>
-                        <Badge tone="slate" className="capitalize">{opp.mode}</Badge>
-                        {opp.category === "hackathon" && opp.detail?.event_status && (
-                          <Badge tone={eventStatusTone(opp.detail.event_status)}>
-                            {String(opp.detail.event_status).replace("_", " ")}
-                          </Badge>
-                        )}
-                        {opp.category === "hackathon" && opp.detail?.registration_status && (
-                          <Badge tone={opp.detail.registration_status === "OPEN" ? "green" : opp.detail.registration_status === "CLOSED" ? "red" : "slate"}>
-                            {regStatusLabel(opp.detail.registration_status)}
-                          </Badge>
-                        )}
-                        <SourceBadge sourceType={opp.source_type} sourceName={opp.source_name.split(" ")[0]} />
-                      </div>
-                      <h3 className="text-base font-bold text-[#F5F7FF] leading-snug">{opp.title}</h3>
-                      <p className="text-xs text-[#A7B0C5]">{opp.organization}</p>
-                    </div>
-                    {opp.match && (
-                      <div className="shrink-0 rounded-xl border border-[#55D9ED]/30 bg-[#55D9ED]/10 px-2.5 py-1.5 text-center">
-                        <div className="font-mono text-base font-extrabold text-[#7BE4F4]">{Math.round(opp.match.match_score)}%</div>
-                        <div className="text-[9px] text-[#A7B0C5]">Match</div>
-                      </div>
-                    )}
-                  </div>
-
-                  <p className="text-xs leading-relaxed text-[#D8DFEE] line-clamp-3">{opp.summary}</p>
-
-                  <div className="flex flex-wrap items-center gap-3 text-[11px] text-[#A7B0C5]">
-                    <span className="inline-flex items-center gap-1">
-                      <MapPin className="h-3 w-3 text-[#55D9ED]" /> {opp.location}
-                    </span>
-                    <span className="inline-flex items-center gap-1">
-                      <Calendar className="h-3 w-3 text-[#B9A0FF]" />
-                      {opp.deadline ? `Deadline: ${opp.deadline}` : opp.deadline_note || "Verify on official site"}
-                    </span>
-                  </div>
-
-                  {opp.required_skills.length > 0 && (
-                    <div className="flex flex-wrap gap-1">
-                      {opp.required_skills.slice(0, 6).map((sk) => {
-                        const matched = opp.match?.matching_skills?.includes(sk);
-                        return (
-                          <Badge key={sk} tone={matched ? "green" : "slate"} className="text-[10px]">
-                            {sk}
-                          </Badge>
-                        );
-                      })}
-                    </div>
-                  )}
-
-                  {/* Type-specific verified details */}
-                  <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-[#A7B0C5]">
-                    {opp.detail?.stipend_info && <span><strong className="text-[#F5F7FF]">Stipend:</strong> {opp.detail.stipend_info}</span>}
-                    {opp.detail?.salary_info && <span><strong className="text-[#F5F7FF]">Salary:</strong> {opp.detail.salary_info}</span>}
-                    {opp.detail?.duration && <span><strong className="text-[#F5F7FF]">Duration:</strong> {opp.detail.duration}</span>}
-                    {opp.detail?.team_size && <span><strong className="text-[#F5F7FF]">Team:</strong> {opp.detail.team_size}</span>}
-                    {opp.detail?.prize_info && <span><strong className="text-[#F5F7FF]">Prizes:</strong> {opp.detail.prize_info}</span>}
-                    {opp.detail?.award_info && <span><strong className="text-[#F5F7FF]">Award:</strong> {opp.detail.award_info}</span>}
-                    {opp.detail?.research_area && <span><strong className="text-[#F5F7FF]">Area:</strong> {opp.detail.research_area}</span>}
-                  </div>
-
-                  {/* Why matched + Eligibility Expandable */}
-                  <button
-                    onClick={() => setExpandedId(expanded ? null : opp.id)}
-                    className="flex items-center gap-1 text-[11px] font-medium text-[#55D9ED] hover:underline"
-                  >
-                    <ShieldCheck className="h-3.5 w-3.5" />
-                    Why matched & Eligibility ({opp.eligibility?.status?.replace("_", " ") || "verify"})
-                    {expanded ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
-                  </button>
-
-                  {expanded && (
-                    <div className="space-y-2 rounded-xl border border-white/10 bg-[#0B1222]/75 p-3 text-[11px]">
-                      {opp.match && (
-                        <p className="text-[#BCEEF7]"><strong>Match explanation:</strong> {opp.match.explanation}</p>
-                      )}
-                      <p className="text-[#D8DFEE]"><strong>Published criteria:</strong> {opp.eligibility_text}</p>
-                      {opp.eligibility && (
-                        <div className="flex items-center gap-2">
-                          <Badge tone={eligibilityTone(opp.eligibility.status)}>
-                            {opp.eligibility.status.replace("_", " ")}
-                          </Badge>
-                          <span className="text-[#A7B0C5]">{opp.eligibility.summary}</span>
-                        </div>
-                      )}
-                      {Array.isArray(opp.detail?.required_documents) && opp.detail.required_documents.length > 0 && (
-                        <div>
-                          <strong className="text-[#F5F7FF]">Documents checklist:</strong>
-                          <ul className="mt-1 list-disc pl-4 text-[#A7B0C5]">
-                            {opp.detail.required_documents.map((d: string) => (
-                              <li key={d}>{d}</li>
-                            ))}
-                          </ul>
-                        </div>
-                      )}
-                      <p className="text-[10px] text-[#7B88A6]">
-                        Last verified: {opp.last_verified_at || "N/A"} · Source: {opp.source_name}
-                      </p>
-                    </div>
-                  )}
-                </div>
-
-                {/* Card Actions */}
-                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/8 pt-3">
-                  <div className="flex items-center gap-2">
-                    <button
-                      onClick={() => toggleSave(opp)}
-                      className={`btn-secondary px-3 py-1.5 text-xs ${opp.is_saved ? "border-[#55D9ED]/45 text-[#7BE4F4]" : ""}`}
-                    >
-                      {opp.is_saved ? <BookmarkCheck className="h-3.5 w-3.5" /> : <Bookmark className="h-3.5 w-3.5" />}
-                      {opp.is_saved ? "Saved" : "Save"}
-                    </button>
-                    <select
-                      aria-label="Application status"
-                      className="input-dark py-1.5 text-xs w-32"
-                      value={opp.application_status || ""}
-                      onChange={(e) => e.target.value && updateStatus(opp.id, e.target.value)}
-                    >
-                      <option value="">Track status…</option>
-                      {APP_STATUSES.map((s) => (
-                        <option key={s} value={s} className="capitalize">
-                          {s.charAt(0).toUpperCase() + s.slice(1)}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <a href={opp.official_url} target="_blank" rel="noreferrer" className="btn-primary px-3.5 py-1.5 text-xs">
-                    Official Link <ExternalLink className="h-3.5 w-3.5" />
-                  </a>
-                </div>
-              </GlassCard>
-            );
-          })}
+      {/* Custom Geographic Priority Banner (Hackathons only) */}
+      {category === "hackathon" && (
+        <div className="rounded-xl border border-[#55D9ED]/25 bg-[#55D9ED]/8 px-4 py-2.5 text-[11px] text-[#BCEEF7] flex flex-wrap items-center gap-x-2 gap-y-1">
+          <MapPin className="h-3.5 w-3.5 text-[#55D9ED] shrink-0" />
+          <span className="font-semibold text-[#F5F7FF]">Offline Priority Order:</span>
+          <span>
+            1. Konaseema → 2. Eluru → 3. Krishna → 4. Other AP → 5. Telangana → 6. India → 7. International
+          </span>
+          <span className="text-[#7B88A6]">· Online hackathons are ranked separately without location penalty.</span>
         </div>
       )}
+
+      {/* Results */}
+      {(() => {
+        const geoTierTone = (tier?: number): "cyan" | "violet" | "green" | "amber" | "slate" => {
+          if (tier === 1) return "cyan";
+          if (tier === 2 || tier === 3) return "green";
+          if (tier === 4 || tier === 5) return "violet";
+          if (tier === 6) return "amber";
+          return "slate";
+        };
+
+        const renderCard = (opp: OpportunityItem) => {
+          const expanded = expandedId === opp.id;
+          const isHack = opp.category === "hackathon";
+          const isOnlineHack = isHack && opp.mode.toLowerCase() === "online";
+          const geoTier = opp.detail?.geo_tier as number | undefined;
+          const geoLabel = opp.detail?.geo_label as string | undefined;
+          const orgType = opp.detail?.organizer_type as string | undefined;
+          const orgVerified = Boolean(opp.detail?.organizer_verified);
+
+          return (
+            <GlassCard key={opp.id} hover className="flex flex-col justify-between gap-4">
+              <div className="space-y-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5 mb-1.5">
+                      <Badge tone="violet" className="capitalize">{opp.category}</Badge>
+                      <Badge tone="slate" className="capitalize">{opp.mode}</Badge>
+                      {isHack && !isOnlineHack && geoTier && geoLabel && (
+                        <Badge tone={geoTierTone(geoTier)}>
+                          P{geoTier} · {geoLabel}
+                        </Badge>
+                      )}
+                      {isHack && opp.detail?.event_status && (
+                        <Badge tone={eventStatusTone(opp.detail.event_status)}>
+                          {String(opp.detail.event_status).replace("_", " ")}
+                        </Badge>
+                      )}
+                      {isHack && opp.detail?.registration_status && (
+                        <Badge tone={opp.detail.registration_status === "OPEN" ? "green" : opp.detail.registration_status === "CLOSED" ? "red" : "slate"}>
+                          {regStatusLabel(opp.detail.registration_status)}
+                        </Badge>
+                      )}
+                      <SourceBadge sourceType={opp.source_type} sourceName={opp.source_name.split(" ")[0]} />
+                    </div>
+                    <h3 className="text-base font-bold text-[#F5F7FF] leading-snug">{opp.title}</h3>
+                    <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[#A7B0C5]">
+                      <span>{opp.organization}</span>
+                      {isHack && orgType && (
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium ${
+                            orgVerified
+                              ? "border-[#55D9ED]/30 bg-[#55D9ED]/10 text-[#BCEEF7]"
+                              : "border-amber-400/35 bg-amber-400/10 text-amber-200"
+                          }`}
+                        >
+                          <Building2 className="h-2.5 w-2.5" />
+                          {orgType}
+                          {orgVerified ? " · Verified" : " · Unverified"}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  {opp.match && (
+                    <div className="shrink-0 rounded-xl border border-[#55D9ED]/30 bg-[#55D9ED]/10 px-2.5 py-1.5 text-center">
+                      <div className="font-mono text-base font-extrabold text-[#7BE4F4]">{Math.round(opp.match.match_score)}%</div>
+                      <div className="text-[9px] text-[#A7B0C5]">Match</div>
+                    </div>
+                  )}
+                </div>
+
+                <p className="text-xs leading-relaxed text-[#D8DFEE] line-clamp-3">{opp.summary}</p>
+
+                <div className="flex flex-wrap items-center gap-3 text-[11px] text-[#A7B0C5]">
+                  <span className="inline-flex items-center gap-1">
+                    <MapPin className="h-3 w-3 text-[#55D9ED]" /> {opp.location}
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <Calendar className="h-3 w-3 text-[#B9A0FF]" />
+                    {opp.deadline ? `Deadline: ${opp.deadline}` : opp.deadline_note || "Verify on official site"}
+                  </span>
+                </div>
+
+                {opp.required_skills.length > 0 && (
+                  <div className="flex flex-wrap gap-1">
+                    {opp.required_skills.slice(0, 6).map((sk) => {
+                      const matched = opp.match?.matching_skills?.includes(sk);
+                      return (
+                        <Badge key={sk} tone={matched ? "green" : "slate"} className="text-[10px]">
+                          {sk}
+                        </Badge>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* Type-specific verified details */}
+                <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-[#A7B0C5]">
+                  {opp.detail?.stipend_info && <span><strong className="text-[#F5F7FF]">Stipend:</strong> {opp.detail.stipend_info}</span>}
+                  {opp.detail?.salary_info && <span><strong className="text-[#F5F7FF]">Salary:</strong> {opp.detail.salary_info}</span>}
+                  {opp.detail?.duration && <span><strong className="text-[#F5F7FF]">Duration:</strong> {opp.detail.duration}</span>}
+                  {opp.detail?.team_size && <span><strong className="text-[#F5F7FF]">Team:</strong> {opp.detail.team_size}</span>}
+                  {opp.detail?.prize_info && <span><strong className="text-[#F5F7FF]">Prizes:</strong> {opp.detail.prize_info}</span>}
+                  {opp.detail?.award_info && <span><strong className="text-[#F5F7FF]">Award:</strong> {opp.detail.award_info}</span>}
+                  {opp.detail?.research_area && <span><strong className="text-[#F5F7FF]">Area:</strong> {opp.detail.research_area}</span>}
+                </div>
+
+                {/* Why matched + Eligibility Expandable */}
+                <button
+                  onClick={() => setExpandedId(expanded ? null : opp.id)}
+                  className="flex items-center gap-1 text-[11px] font-medium text-[#55D9ED] hover:underline"
+                >
+                  <ShieldCheck className="h-3.5 w-3.5" />
+                  Why matched & Eligibility ({opp.eligibility?.status?.replace("_", " ") || "verify"})
+                  {expanded ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+                </button>
+
+                {expanded && (
+                  <div className="space-y-2 rounded-xl border border-white/10 bg-[#0B1222]/75 p-3 text-[11px]">
+                    {opp.match && (
+                      <p className="text-[#BCEEF7]"><strong>Match explanation:</strong> {opp.match.explanation}</p>
+                    )}
+                    <p className="text-[#D8DFEE]"><strong>Published criteria:</strong> {opp.eligibility_text}</p>
+                    {opp.eligibility && (
+                      <div className="flex items-center gap-2">
+                        <Badge tone={eligibilityTone(opp.eligibility.status)}>
+                          {opp.eligibility.status.replace("_", " ")}
+                        </Badge>
+                        <span className="text-[#A7B0C5]">{opp.eligibility.summary}</span>
+                      </div>
+                    )}
+                    {Array.isArray(opp.detail?.required_documents) && opp.detail.required_documents.length > 0 && (
+                      <div>
+                        <strong className="text-[#F5F7FF]">Documents checklist:</strong>
+                        <ul className="mt-1 list-disc pl-4 text-[#A7B0C5]">
+                          {opp.detail.required_documents.map((d: string) => (
+                            <li key={d}>{d}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                    <p className="text-[10px] text-[#7B88A6]">
+                      Last verified: {opp.last_verified_at || "N/A"} · Source: {opp.source_name}
+                    </p>
+                  </div>
+                )}
+              </div>
+
+              {/* Card Actions */}
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/8 pt-3">
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => toggleSave(opp)}
+                    className={`btn-secondary px-3 py-1.5 text-xs ${opp.is_saved ? "border-[#55D9ED]/45 text-[#7BE4F4]" : ""}`}
+                  >
+                    {opp.is_saved ? <BookmarkCheck className="h-3.5 w-3.5" /> : <Bookmark className="h-3.5 w-3.5" />}
+                    {opp.is_saved ? "Saved" : "Save"}
+                  </button>
+                  <select
+                    aria-label="Application status"
+                    className="input-dark py-1.5 text-xs w-32"
+                    value={opp.application_status || ""}
+                    onChange={(e) => e.target.value && updateStatus(opp.id, e.target.value)}
+                  >
+                    <option value="">Track status…</option>
+                    {APP_STATUSES.map((s) => (
+                      <option key={s} value={s} className="capitalize">
+                        {s.charAt(0).toUpperCase() + s.slice(1)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <a href={opp.official_url} target="_blank" rel="noreferrer" className="btn-primary px-3.5 py-1.5 text-xs">
+                  Official Link <ExternalLink className="h-3.5 w-3.5" />
+                </a>
+              </div>
+            </GlassCard>
+          );
+        };
+
+        if (loading) {
+          return (
+            <div className="grid gap-4 md:grid-cols-2">
+              {[1, 2, 3, 4].map((k) => (
+                <div key={k} className="glass-card h-56 animate-pulse rounded-2xl" />
+              ))}
+            </div>
+          );
+        }
+
+        if (items.length === 0) {
+          return (
+            <EmptyState
+              title="No matching opportunities found"
+              description="Try broadening your keyword, mode, location, or skill filter — or sync live public API feeds."
+              action={
+                <button
+                  onClick={() => {
+                    setQ("");
+                    setLocationFilter("");
+                    setSkillFilter("");
+                    setSearchParams({ category: "all" });
+                  }}
+                  className="btn-secondary text-xs"
+                >
+                  Reset Filters
+                </button>
+              }
+            />
+          );
+        }
+
+        if (category === "hackathon") {
+          const showInPerson = mode !== "online" && inPersonItems.length > 0;
+          const showOnline = (mode === "all" || mode === "online") && onlineItems.length > 0;
+          return (
+            <div className="space-y-8">
+              {showInPerson && (
+                <section className="space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <MapPin className="h-4 w-4 text-[#55D9ED]" />
+                      <h2 className="text-base font-bold text-[#F5F7FF]">
+                        Offline &amp; Hybrid Hackathons
+                      </h2>
+                      <Badge tone="cyan">{inPersonItems.length}</Badge>
+                    </div>
+                    <span className="text-[11px] text-[#7B88A6]">
+                      Ranked by Geographic Tier → Organizer Relevance → Eligibility → Skill Match → Deadline
+                    </span>
+                  </div>
+                  <div className="grid gap-4 md:grid-cols-2">
+                    {inPersonItems.map(renderCard)}
+                  </div>
+                </section>
+              )}
+
+              {showOnline && (
+                <section className="space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Globe2 className="h-4 w-4 text-[#B9A0FF]" />
+                      <h2 className="text-base font-bold text-[#F5F7FF]">
+                        Online Hackathons
+                      </h2>
+                      <Badge tone="violet">{onlineItems.length}</Badge>
+                    </div>
+                    <span className="text-[11px] text-[#7B88A6]">
+                      Open to India / Global · Not penalized by organizer physical location
+                    </span>
+                  </div>
+                  <div className="grid gap-4 md:grid-cols-2">
+                    {onlineItems.map(renderCard)}
+                  </div>
+                </section>
+              )}
+            </div>
+          );
+        }
+
+        return (
+          <div className="grid gap-4 md:grid-cols-2">
+            {items.map(renderCard)}
+          </div>
+        );
+      })()}
     </div>
   );
 }

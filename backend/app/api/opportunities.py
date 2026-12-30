@@ -11,6 +11,7 @@ from app.api.deps import get_current_user, get_optional_user
 from app.automation.jobs import run_opportunity_feed_sync
 from app.db.models import Application, Hackathon, Opportunity, SavedOpportunity, User
 from app.db.session import get_db
+from app.services.hackathon_geo import GEO_TIERS, rank_hackathons
 from app.services.hackathon_lifecycle import (
     EVENT_STATUSES,
     apply_lifecycle_to_hackathon,
@@ -113,14 +114,50 @@ def list_opportunities(
             )
         ]
 
-    if sort == "match" and profile is not None:
-        results.sort(key=lambda x: (x["match"]["match_score"] if x["match"] else 0), reverse=True)
-    elif sort == "deadline":
+    if sort == "deadline":
         results.sort(key=lambda x: (x["deadline"] is None, x["deadline"] or "9999-12-31"))
     elif sort == "title":
         results.sort(key=lambda x: x["title"].lower())
+    elif sort == "recent":
+        results.sort(key=lambda x: (x["last_verified_at"] or "", x["id"]), reverse=True)
+    elif category and category.lower() == "hackathon":
+        ranked = rank_hackathons(results, student_country="India")
+        return {
+            "items": ranked["in_person_ranked"] + ranked["online_hackathons"],
+            "in_person_items": ranked["in_person_ranked"],
+            "online_items": ranked["online_hackathons"],
+            "geo_tiers": GEO_TIERS,
+            "ranking_order": [
+                "geographic_priority",
+                "organizer_relevance_and_verification",
+                "student_eligibility",
+                "career_tech_relevance",
+                "deadline_and_status",
+            ],
+            "total": len(ranked["in_person_ranked"]) + len(ranked["online_hackathons"]),
+        }
+    elif sort == "match" and profile is not None:
+        results.sort(key=lambda x: (x["match"]["match_score"] if x["match"] else 0), reverse=True)
     else:
         results.sort(key=lambda x: (x["last_verified_at"] or "", x["id"]), reverse=True)
+
+    if category and category.lower() == "hackathon":
+        in_person = [r for r in results if (r.get("mode") or "").lower() != "online"]
+        online = [r for r in results if (r.get("mode") or "").lower() == "online"]
+        return {
+            "items": results,
+            "in_person_items": in_person,
+            "online_items": online,
+            "geo_tiers": GEO_TIERS,
+            "ranking_order": [
+                "geographic_priority",
+                "organizer_relevance_and_verification",
+                "student_eligibility",
+                "career_tech_relevance",
+                "deadline_and_status",
+            ],
+            "total": len(results),
+        }
 
     return {"items": results, "total": len(results)}
 
@@ -141,7 +178,8 @@ def list_hackathons_with_lifecycle(
     event_status: Optional[str] = Query(default=None),
     registration_status: Optional[str] = Query(default=None),
     q: Optional[str] = Query(default=None),
-    sort: str = Query(default="match"),
+    country: str = Query(default="India"),
+    sort: str = Query(default="geo"),
     user: Optional[User] = Depends(get_optional_user),
     db: Session = Depends(get_db),
 ):
@@ -155,7 +193,7 @@ def list_hackathons_with_lifecycle(
         skill=None,
         source_type=None,
         include_expired=True,
-        sort=sort,
+        sort="geo",
         user=user,
         db=db,
     )["items"]
@@ -179,7 +217,32 @@ def list_hackathons_with_lifecycle(
         user=user,
         db=db,
     )["items"]
-    return {"items": filtered, "total": len(filtered), "status_counts": counts}
+
+    if sort in ("geo", "match"):
+        ranked = rank_hackathons(filtered, student_country=country or "India")
+        in_person_items = ranked["in_person_ranked"]
+        online_items = ranked["online_hackathons"]
+    else:
+        in_person_items = [r for r in filtered if (r.get("mode") or "").lower() != "online"]
+        online_items = [r for r in filtered if (r.get("mode") or "").lower() == "online"]
+
+    combined = in_person_items + online_items
+    return {
+        "items": combined,
+        "in_person_items": in_person_items,
+        "online_items": online_items,
+        "total": len(combined),
+        "status_counts": counts,
+        "geo_tiers": GEO_TIERS,
+        "student_country": country or "India",
+        "ranking_order": [
+            "geographic_priority",
+            "organizer_relevance_and_verification",
+            "student_eligibility",
+            "career_tech_relevance",
+            "deadline_and_status",
+        ],
+    }
 
 
 @router.post("/hackathons/{opp_id}/status")

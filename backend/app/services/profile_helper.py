@@ -105,10 +105,13 @@ def serialize_opportunity(
             "season": opp.internship_detail.season,
         }
     elif opp.category == "hackathon" and opp.hackathon_detail:
+        from app.services.hackathon_geo import classify_geo_priority, classify_organizer
         from app.services.hackathon_lifecycle import compute_hackathon_lifecycle
 
         h = opp.hackathon_detail
         lc = compute_hackathon_lifecycle(h)
+        geo_tier, geo_label = classify_geo_priority(opp.location or "", opp.title or "", opp.summary or "")
+        org_info = classify_organizer(opp.organization or "", opp.source_name or "", bool(opp.is_verified))
         detail = {
             "team_size": h.team_size,
             "prize_info": h.prize_info,
@@ -125,6 +128,9 @@ def serialize_opportunity(
             "status_note": h.status_note,
             "status_reason": lc["reason"],
             "status_updated_at": h.status_updated_at.isoformat() if h.status_updated_at else None,
+            "geo_tier": geo_tier,
+            "geo_label": geo_label,
+            **org_info,
         }
     elif opp.category == "scholarship" and opp.scholarship_detail:
         detail = {
