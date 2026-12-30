@@ -421,12 +421,46 @@ async def extract_resume_skills(
     new_skills = [s for s in detected if s.lower() not in existing_lower]
     existing_skills = [s for s in detected if s.lower() in existing_lower]
 
+    # Resume validation: detect sections, duplicates, explicit vs inferred alias matches, uncertain short tokens
+    low = raw_text.lower()
+    expected_sections = {
+        "education": any(k in low for k in ["education", "b.tech", "b.e", "b.sc", "bca", "mca", "university", "college", "cgpa", "gpa"]),
+        "skills": any(k in low for k in ["skills", "technologies", "tech stack", "languages", "tools"]),
+        "projects": any(k in low for k in ["projects", "built", "developed", "github"]),
+        "experience": any(k in low for k in ["experience", "intern", "internship", "worked"]),
+        "certifications": any(k in low for k in ["certif", "coursera", "udemy", "kaggle", "aws certified"]),
+    }
+    missing_sections = [k.title() for k, present in expected_sections.items() if not present]
+
+    explicit_matches = []
+    inferred_matches = []
+    uncertain_matches = []
+    duplicate_mentions = []
+
+    for sk in detected:
+        hits = len(re.findall(r"(?<![a-zA-Z0-9])" + re.escape(sk.lower()) + r"(?![a-zA-Z0-9])", low))
+        if hits > 0:
+            explicit_matches.append(sk)
+            if hits >= 2:
+                duplicate_mentions.append({"skill": sk, "count": hits})
+        else:
+            inferred_matches.append(sk)
+            uncertain_matches.append({"skill": sk, "reason": "Matched via alias/abbreviation — please verify."})
+
     return {
         "source": source_label,
         "characters_analyzed": len(raw_text),
         "detected_skills": detected,
         "new_skills": new_skills,
         "existing_skills": existing_skills,
+        "validation": {
+            "missing_sections": missing_sections,
+            "explicit_matches": explicit_matches,
+            "inferred_alias_matches": inferred_matches,
+            "uncertain_extractions": uncertain_matches,
+            "duplicate_mentions": duplicate_mentions,
+            "note": "Never assume proficiency solely from a resume mention — verify with projects or assessments.",
+        },
         "method": "canonical_skill_taxonomy_and_alias_matching",
     }
 

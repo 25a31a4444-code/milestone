@@ -6,7 +6,10 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import assistant, auth, automation, intelligence, opportunities, profile, progress
+from app.api import assistant, auth, automation, intelligence, learning, opportunities, profile, progress
+from app.db import learning_models  # noqa: F401 - ensure all tables registered
+from app.services.learning_seed import seed_learning_catalog
+from app.services.accuracy_engine import run_accuracy_evaluations
 from app.automation.scheduler import get_scheduler_status, start_scheduler, stop_scheduler
 from app.core.config import get_settings
 from app.db.base import Base
@@ -25,11 +28,16 @@ async def lifespan(_app: FastAPI):
     # 1. Ensure schema exists (migrations remain authoritative via Alembic)
     Base.metadata.create_all(bind=engine)
 
-    # 2. Seed verified curated official opportunity catalog idempotently
+    # 2. Seed verified curated official opportunity catalog & learning catalog idempotently
     db = SessionLocal()
     try:
         added = seed_curated_opportunities(db)
         logger.info("Verified catalog ready (%d newly added).", added)
+        l_counts = seed_learning_catalog(db)
+        logger.info("Verified learning catalog ready (%s).", l_counts)
+        if db.query(learning_models.ModelEvaluation).count() == 0:
+            run_accuracy_evaluations(db)
+            logger.info("Initial honest accuracy evaluation snapshot created.")
     finally:
         db.close()
 
@@ -69,6 +77,7 @@ app.include_router(opportunities.router, prefix=API_PREFIX)
 app.include_router(assistant.router, prefix=API_PREFIX)
 app.include_router(automation.router, prefix=API_PREFIX)
 app.include_router(progress.router, prefix=API_PREFIX)
+app.include_router(learning.router, prefix=API_PREFIX)
 
 
 @app.get("/")

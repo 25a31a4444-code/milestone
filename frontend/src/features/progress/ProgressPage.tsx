@@ -37,9 +37,21 @@ const CHART_COLORS = ["#55D9ED", "#956BFF", "#B9A0FF", "#6B7CFF", "#34D399", "#F
 
 export function ProgressPage() {
   const [data, setData] = useState<ProgressData | null>(null);
+  const [learning, setLearning] = useState<any>(null);
+  const [analytics, setAnalytics] = useState<any>(null);
 
   useEffect(() => {
-    apiRequest<ProgressData>("/progress/summary").then(setData).catch(() => {});
+    Promise.all([
+      apiRequest<ProgressData>("/progress/summary"),
+      apiRequest<any>("/learning/overview"),
+      apiRequest<any>("/learning/analytics"),
+    ])
+      .then(([p, l, a]) => {
+        setData(p);
+        setLearning(l);
+        setAnalytics(a);
+      })
+      .catch(() => {});
   }, []);
 
   if (!data) return <div className="glass-card h-80 animate-pulse rounded-3xl" />;
@@ -145,6 +157,48 @@ export function ProgressPage() {
           </div>
         </GlassCard>
       </div>
+
+      {/* Real Learning Time & Weekly Analytics */}
+      {learning && analytics && (
+        <div className="grid gap-6 lg:grid-cols-2">
+          <GlassCard>
+            <h3 className="mb-3 text-sm font-bold text-[#F5F7FF]">Daily Learning Minutes (Last 7 Days)</h3>
+            <div className="h-56">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={analytics.daily}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
+                  <XAxis dataKey="label" stroke="#A7B0C5" fontSize={11} />
+                  <YAxis stroke="#7B88A6" fontSize={11} />
+                  <Tooltip contentStyle={{ background: "#0B1222", border: "1px solid rgba(185,160,255,0.3)", borderRadius: 12, fontSize: 12 }} />
+                  <Bar dataKey="minutes" fill="#55D9ED" radius={[6, 6, 0, 0]} name="Minutes Logged" />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </GlassCard>
+          <GlassCard className="flex flex-col justify-center gap-3">
+            <h3 className="text-sm font-bold text-[#F5F7FF]">Learning Completion & Pace</h3>
+            <div className="grid grid-cols-2 gap-3 text-xs">
+              <div className="rounded-xl border border-white/10 bg-[#0B1222]/60 p-3">
+                <div className="font-mono text-xl font-bold text-[#55D9ED]">{learning.overall_roadmap_completion_pct}%</div>
+                <div className="text-[#A7B0C5]">Overall Courses</div>
+              </div>
+              <div className="rounded-xl border border-white/10 bg-[#0B1222]/60 p-3">
+                <div className="font-mono text-xl font-bold text-[#B9A0FF]">{learning.total_learning_hours}h</div>
+                <div className="text-[#A7B0C5]">Actual Time Logged</div>
+              </div>
+              <div className="rounded-xl border border-white/10 bg-[#0B1222]/60 p-3">
+                <div className="font-mono text-xl font-bold text-emerald-300">{learning.skills.mastered}</div>
+                <div className="text-[#A7B0C5]">Verified Mastered</div>
+              </div>
+              <div className="rounded-xl border border-white/10 bg-[#0B1222]/60 p-3">
+                <div className="font-mono text-xl font-bold text-[#F5F7FF]">{learning.estimates.estimated_hours_remaining}h</div>
+                <div className="text-[#A7B0C5]">Est. Remaining</div>
+              </div>
+            </div>
+            <p className="text-[11px] text-[#7B88A6]">{learning.estimates.disclaimer}</p>
+          </GlassCard>
+        </div>
+      )}
     </div>
   );
 }

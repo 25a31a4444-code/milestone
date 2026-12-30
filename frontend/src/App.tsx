@@ -31,6 +31,12 @@ const ProgressPage = lazy(() =>
 const NotificationsPage = lazy(() =>
   import("./features/notifications/NotificationsPage").then((m) => ({ default: m.NotificationsPage }))
 );
+const LearningPage = lazy(() =>
+  import("./features/learning/LearningPage").then((m) => ({ default: m.LearningPage }))
+);
+const AccuracyPage = lazy(() =>
+  import("./features/accuracy/AccuracyPage").then((m) => ({ default: m.AccuracyPage }))
+);
 
 function PageLoader() {
   return (
@@ -72,6 +78,8 @@ function ProtectedRoutes() {
           <Route path="/tracker" element={<TrackerPage />} />
           <Route path="/assistant" element={<AssistantPage />} />
           <Route path="/progress" element={<ProgressPage />} />
+          <Route path="/learning" element={<LearningPage />} />
+          <Route path="/accuracy" element={<AccuracyPage />} />
           <Route path="/notifications" element={<NotificationsPage />} />
           <Route path="/profile" element={<ProfilePage />} />
           <Route path="*" element={<Navigate to="/" replace />} />

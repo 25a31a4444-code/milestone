@@ -12,6 +12,8 @@ import {
   BookmarkCheck,
   BarChart3,
   MessageSquare,
+  BookOpen,
+  ShieldCheck,
   Menu,
   X,
 } from "lucide-react";
@@ -35,6 +37,8 @@ const SIDE_LINKS = [
   { label: "Opportunities", to: "/opportunities", icon: Compass },
   { label: "Careers", to: "/careers", icon: Target },
   { label: "Skill Gap & Roadmap", to: "/skills", icon: Sparkles },
+  { label: "Learning Hub", to: "/learning", icon: BookOpen },
+  { label: "AI Accuracy", to: "/accuracy", icon: ShieldCheck },
   { label: "Tracker", to: "/tracker", icon: BookmarkCheck },
   { label: "AI Assistant", to: "/assistant", icon: MessageSquare },
   { label: "Progress", to: "/progress", icon: BarChart3 },
