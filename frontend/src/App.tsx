@@ -1,8 +1,11 @@
-import React, { Suspense, lazy, useRef } from "react";
+import React, { Suspense, lazy } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { AuthProvider, useAuth } from "./app/AuthContext";
 import { AppShell } from "./components/layout/AppShell";
 import { AuthPage } from "./features/auth/AuthPage";
+import { ResetPasswordPage } from "./features/auth/ResetPasswordPage";
+import { VerifyEmailPage } from "./features/auth/VerifyEmailPage";
+import { PrivacyPolicyPage } from "./features/legal/PrivacyPolicyPage";
 
 const DashboardPage = lazy(() =>
   import("./features/dashboard/DashboardPage").then((m) => ({ default: m.DashboardPage }))
@@ -15,6 +18,9 @@ const SkillsPage = lazy(() =>
 );
 const CareersPage = lazy(() =>
   import("./features/careers/CareersPage").then((m) => ({ default: m.CareersPage }))
+);
+const ReadinessReportPage = lazy(() =>
+  import("./features/careers/ReadinessReportPage").then((m) => ({ default: m.ReadinessReportPage }))
 );
 const OpportunitiesPage = lazy(() =>
   import("./features/opportunities/OpportunitiesPage").then((m) => ({ default: m.OpportunitiesPage }))
@@ -49,7 +55,6 @@ function PageLoader() {
 
 function ProtectedRoutes() {
   const { user, loading } = useAuth();
-  const openAssistantRef = useRef<() => void>(() => {});
 
   if (loading) {
     return (
@@ -64,16 +69,13 @@ function ProtectedRoutes() {
   }
 
   return (
-    <AppShell
-      onOpenAssistantExternal={(fn) => {
-        openAssistantRef.current = fn;
-      }}
-    >
+    <AppShell>
       <Suspense fallback={<PageLoader />}>
         <Routes>
-          <Route path="/" element={<DashboardPage onOpenAssistant={() => openAssistantRef.current()} />} />
+          <Route path="/" element={<DashboardPage />} />
           <Route path="/opportunities" element={<OpportunitiesPage />} />
           <Route path="/careers" element={<CareersPage />} />
+          <Route path="/report" element={<ReadinessReportPage />} />
           <Route path="/skills" element={<SkillsPage />} />
           <Route path="/tracker" element={<TrackerPage />} />
           <Route path="/assistant" element={<AssistantPage />} />
@@ -94,6 +96,9 @@ export default function App() {
     <AuthProvider>
       <Routes>
         <Route path="/auth" element={<AuthPage />} />
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
+        <Route path="/verify-email" element={<VerifyEmailPage />} />
+        <Route path="/privacy" element={<PrivacyPolicyPage />} />
         <Route path="/*" element={<ProtectedRoutes />} />
       </Routes>
     </AuthProvider>

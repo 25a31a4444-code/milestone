@@ -19,9 +19,8 @@ import {
 } from "lucide-react";
 import { useAuth } from "../../app/AuthContext";
 import { apiRequest } from "../../lib/api";
-import type { LlmStatus, OpportunityItem } from "../../types";
+import type { OpportunityItem } from "../../types";
 import { Badge, BrandLogo } from "../ui/Shared";
-import { AssistantDrawer } from "./AssistantDrawer";
 
 const CATEGORY_TABS = [
   { label: "All", to: "/opportunities?category=all" },
@@ -46,13 +45,7 @@ const SIDE_LINKS = [
   { label: "Profile", to: "/profile", icon: UserIcon },
 ];
 
-export function AppShell({
-  children,
-  onOpenAssistantExternal,
-}: {
-  children: React.ReactNode;
-  onOpenAssistantExternal?: (fn: () => void) => void;
-}) {
+export function AppShell({ children }: { children: React.ReactNode }) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -61,9 +54,7 @@ export function AppShell({
   const [showSuggestions, setShowSuggestions] = useState(false);
   const searchBoxRef = useRef<HTMLFormElement>(null);
   const [unreadCount, setUnreadCount] = useState(0);
-  const [assistantOpen, setAssistantOpen] = useState(false);
   const [mobileMenu, setMobileMenu] = useState(false);
-  const [llmStatus, setLlmStatus] = useState<LlmStatus | null>(null);
 
   useEffect(() => {
     const trimmed = searchTerm.trim();
@@ -90,15 +81,8 @@ export function AppShell({
   }, []);
 
   useEffect(() => {
-    if (onOpenAssistantExternal) onOpenAssistantExternal(() => setAssistantOpen(true));
-  }, [onOpenAssistantExternal]);
-
-  useEffect(() => {
     apiRequest<{ unread_count: number }>("/notifications")
       .then((d) => setUnreadCount(d.unread_count))
-      .catch(() => {});
-    apiRequest<LlmStatus>("/assistant/status")
-      .then(setLlmStatus)
       .catch(() => {});
   }, [location.pathname]);
 
@@ -319,20 +303,26 @@ export function AppShell({
         )}
 
         {/* Active Page */}
-        <main className="min-w-0 flex-1 pb-16">{children}</main>
+        <main className="min-w-0 flex-1 pb-16">
+          {children}
+          <footer className="mt-10 border-t border-white/8 pt-4 text-[11px] text-[#7B88A6] flex flex-wrap items-center justify-between gap-2">
+            <span>MILESTONE · Every Step. A New Possibility.</span>
+            <NavLink to="/privacy" className="text-[#A7B0C5] hover:text-[#55D9ED] hover:underline">
+              Privacy Policy
+            </NavLink>
+          </footer>
+        </main>
       </div>
 
-      {/* Floating Corner AI Assistant Trigger */}
+      {/* Floating Corner AI Assistant Link */}
       <button
-        onClick={() => setAssistantOpen(true)}
+        onClick={() => navigate("/assistant")}
         className="fixed bottom-5 right-5 z-40 flex items-center gap-2 rounded-full bg-gradient-to-r from-[#956BFF] via-[#6B7CFF] to-[#55D9ED] px-4 py-3 text-sm font-semibold text-white shadow-[0_12px_32px_rgba(149,107,255,0.45)] transition hover:scale-105"
         aria-label="Open AI Career Assistant"
       >
         <Sparkles className="h-4 w-4" />
         <span className="hidden sm:inline">Ask AI</span>
       </button>
-
-      <AssistantDrawer open={assistantOpen} onClose={() => setAssistantOpen(false)} llmStatus={llmStatus} />
     </div>
   );
 }

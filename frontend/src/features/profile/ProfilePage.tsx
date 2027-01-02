@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
-import { Plus, Trash2, Save, Award, FolderGit2, Wrench, Pencil, X, FileUp, Sparkles } from "lucide-react";
+import { Link, useNavigate } from "react-router-dom";
+import { Plus, Trash2, Save, Award, FolderGit2, Wrench, Pencil, X, FileUp, Sparkles, ShieldAlert, MailCheck } from "lucide-react";
 import { apiRequest } from "../../lib/api";
 import { useAuth } from "../../app/AuthContext";
 import { Badge, GlassCard } from "../../components/ui/Shared";
@@ -29,11 +30,17 @@ function parseList(raw: string): string[] {
 }
 
 export function ProfilePage() {
-  const { refreshUser } = useAuth();
+  const { user, refreshUser, logout } = useAuth();
+  const navigate = useNavigate();
   const [profile, setProfile] = useState<ProfileData | null>(null);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState("");
+  const [deleting, setDeleting] = useState(false);
+  const [verifyMsg, setVerifyMsg] = useState<string | null>(null);
+  const [sendingVerify, setSendingVerify] = useState(false);
 
   // Editable profile fields
   const [form, setForm] = useState({
@@ -746,6 +753,150 @@ export function ProfilePage() {
           </div>
         </GlassCard>
       </div>
+
+      {/* Account Verification, Privacy & Deletion */}
+      <GlassCard className="border-rose-500/20 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-3">
+          <div>
+            <h2 className="flex items-center gap-2 text-base font-bold text-[#F5F7FF]">
+              <MailCheck className="h-4 w-4 text-[#55D9ED]" /> Account Security &amp; Email Verification
+            </h2>
+            <p className="text-xs text-[#A7B0C5]">
+              Signed in as <strong className="text-[#F5F7FF]">{user?.email}</strong> · Role:{" "}
+              <span className="capitalize text-[#CBB8FF]">{user?.role || "student"}</span>
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            {user?.email_verified ? (
+              <Badge tone="green">Email Verified</Badge>
+            ) : user?.is_demo ? (
+              <Badge tone="amber">Demo Account</Badge>
+            ) : (
+              <button
+                type="button"
+                disabled={sendingVerify}
+                onClick={async () => {
+                  setSendingVerify(true);
+                  setVerifyMsg(null);
+                  try {
+                    const res = await apiRequest<{ message: string }>("/auth/send-verification", {
+                      method: "POST",
+                    });
+                    setVerifyMsg(res.message);
+                  } catch (err: any) {
+                    setVerifyMsg(err?.message || "Could not send verification email.");
+                  } finally {
+                    setSendingVerify(false);
+                  }
+                }}
+                className="btn-secondary text-xs"
+              >
+                {sendingVerify ? "Sending…" : "Send Verification Email"}
+              </button>
+            )}
+          </div>
+        </div>
+
+        {verifyMsg && (
+          <div className="rounded-xl border border-[#55D9ED]/30 bg-[#55D9ED]/10 px-3.5 py-2 text-xs text-[#BCEEF7]">
+            {verifyMsg}
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="flex items-center gap-2 text-sm font-bold text-rose-200">
+              <ShieldAlert className="h-4 w-4" /> Delete Account
+            </h3>
+            <p className="mt-0.5 text-xs text-[#A7B0C5]">
+              {user?.is_demo
+                ? "The shared demo student account cannot be deleted."
+                : "Permanently deletes your profile, skills, projects, tracker, progress, notifications, and conversations."}
+              {" · "}
+              <Link to="/privacy" className="text-[#55D9ED] hover:underline">
+                Read Privacy Policy
+              </Link>
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={Boolean(user?.is_demo)}
+            onClick={() => {
+              setDeleteConfirmText("");
+              setShowDeleteModal(true);
+            }}
+            className="rounded-xl border border-rose-500/40 bg-rose-500/15 px-4 py-2 text-xs font-semibold text-rose-200 transition hover:bg-rose-500/25 disabled:cursor-not-allowed disabled:opacity-45"
+          >
+            Delete Account
+          </button>
+        </div>
+      </GlassCard>
+
+      {showDeleteModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+          onClick={() => setShowDeleteModal(false)}
+        >
+          <div
+            className="glass-card w-full max-w-md rounded-2xl border border-rose-500/40 p-6 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold text-rose-200">Confirm Permanent Deletion</h3>
+              <button
+                type="button"
+                onClick={() => setShowDeleteModal(false)}
+                className="text-[#A7B0C5] hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="text-xs leading-relaxed text-[#D8DFEE]">
+              This action cannot be undone. All of your MILESTONE data will be permanently deleted immediately. Type{" "}
+              <strong className="font-mono text-rose-200">DELETE</strong> to confirm.
+            </p>
+            <input
+              className="input-dark font-mono"
+              placeholder="Type DELETE"
+              value={deleteConfirmText}
+              onChange={(e) => setDeleteConfirmText(e.target.value)}
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowDeleteModal(false)}
+                className="btn-secondary text-xs"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deleting || deleteConfirmText.trim().toUpperCase() !== "DELETE"}
+                onClick={async () => {
+                  setDeleting(true);
+                  setError(null);
+                  try {
+                    await apiRequest("/auth/me", {
+                      method: "DELETE",
+                      body: JSON.stringify({ confirm: "DELETE" }),
+                    });
+                    await logout();
+                    navigate("/auth");
+                  } catch (err: any) {
+                    setError(err?.message || "Failed to delete account.");
+                    setShowDeleteModal(false);
+                  } finally {
+                    setDeleting(false);
+                  }
+                }}
+                className="rounded-xl border border-rose-500/60 bg-rose-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-rose-500 disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                {deleting ? "Deleting…" : "Permanently Delete"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

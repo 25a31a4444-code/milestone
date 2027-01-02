@@ -50,6 +50,10 @@ def _ensure_skill(db: Session, name: str, category: str = "technical") -> Skill:
 def ensure_demo_user(db: Session) -> User:
     user = db.query(User).filter(User.email == DEMO_EMAIL).first()
     if user:
+        if user.role != "student":
+            user.role = "student"
+            db.add(user)
+            db.commit()
         return user
 
     user = User(
@@ -58,6 +62,7 @@ def ensure_demo_user(db: Session) -> User:
         password_hash=hash_password(secrets.token_urlsafe(24)),
         is_active=True,
         is_demo=True,
+        role="student",
         last_login_at=datetime.now(timezone.utc),
     )
     db.add(user)

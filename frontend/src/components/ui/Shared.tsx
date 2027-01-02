@@ -138,10 +138,10 @@ export function EmptyState({
 export function SourceBadge({ sourceType, sourceName }: { sourceType: string; sourceName: string }) {
   const label =
     sourceType === "live_api"
-      ? "Live API"
+      ? "Live Feed"
       : sourceType === "demo_sample"
         ? "Sample Data"
-        : "Verified Official";
+        : "Official Link";
   const tone =
     sourceType === "live_api" ? "cyan" : sourceType === "demo_sample" ? "amber" : "green";
   return (

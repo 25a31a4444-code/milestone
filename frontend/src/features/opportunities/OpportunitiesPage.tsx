@@ -5,7 +5,6 @@ import {
   Bookmark,
   BookmarkCheck,
   ExternalLink,
-  RefreshCw,
   ShieldCheck,
   Calendar,
   MapPin,
@@ -106,8 +105,6 @@ export function OpportunitiesPage() {
   const [inPersonItems, setInPersonItems] = useState<OpportunityItem[]>([]);
   const [onlineItems, setOnlineItems] = useState<OpportunityItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [syncing, setSyncing] = useState(false);
-  const [syncMsg, setSyncMsg] = useState<string | null>(null);
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [datesModalOpp, setDatesModalOpp] = useState<OpportunityItem | null>(null);
 
@@ -173,20 +170,6 @@ export function OpportunitiesPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [category, mode, eventStatus, sort]);
 
-  const syncFeeds = async () => {
-    setSyncing(true);
-    setSyncMsg(null);
-    try {
-      const res = await apiRequest<{ inserted: number; notes: string[] }>("/opportunities/sync", { method: "POST" });
-      setSyncMsg(`Synced live feeds (${res.inserted} new). ${res.notes.join(" ")}`);
-      await fetchItems();
-    } catch (e: any) {
-      setSyncMsg(e?.message || "Live feed sync unavailable.");
-    } finally {
-      setSyncing(false);
-    }
-  };
-
   const toggleSave = async (opp: OpportunityItem) => {
     if (opp.is_saved) {
       await apiRequest(`/opportunities/${opp.id}/save`, { method: "DELETE" });
@@ -217,20 +200,10 @@ export function OpportunitiesPage() {
         <div>
           <h1 className="text-2xl font-extrabold text-[#F5F7FF]">Opportunity Discovery</h1>
           <p className="text-sm text-[#A7B0C5]">
-            Verified official programs & optional live public API feeds with TF-IDF skill matching and honest eligibility checks.
+            Links to official sources &amp; clearly labelled live-feed listings with TF-IDF skill matching and eligibility checks.
           </p>
         </div>
-        <button onClick={syncFeeds} disabled={syncing} className="btn-secondary text-xs">
-          <RefreshCw className={`h-3.5 w-3.5 ${syncing ? "animate-spin" : ""}`} />
-          {syncing ? "Syncing Live Feeds…" : "Sync Live Public Feeds"}
-        </button>
       </div>
-
-      {syncMsg && (
-        <div className="rounded-xl border border-[#55D9ED]/30 bg-[#55D9ED]/10 px-4 py-2.5 text-xs text-[#BCEEF7]">
-          {syncMsg}
-        </div>
-      )}
 
       {/* Category Pills */}
       <div className="flex flex-wrap gap-2">

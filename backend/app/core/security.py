@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import hashlib
 import re
+import secrets
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict
+from typing import Any, Dict, Tuple
 
 import jwt
 from argon2 import PasswordHasher
@@ -54,3 +56,13 @@ def create_access_token(subject: str, extra: Dict[str, Any] | None = None) -> st
 def decode_access_token(token: str) -> Dict[str, Any]:
     settings = get_settings()
     return jwt.decode(token, settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])
+
+
+def hash_one_time_token(raw_token: str) -> str:
+    return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+
+
+def generate_one_time_token() -> Tuple[str, str]:
+    """Return (raw_token_for_email, sha256_hash_for_db). Raw tokens are never stored."""
+    raw = secrets.token_urlsafe(32)
+    return raw, hash_one_time_token(raw)

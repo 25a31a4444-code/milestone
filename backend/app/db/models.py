@@ -34,6 +34,10 @@ class User(Base, TimestampMixin):
     full_name: Mapped[str] = mapped_column(String(160), nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    role: Mapped[str] = mapped_column(String(20), default="student", server_default="student", nullable=False, index=True)
+    # student | admin
+    email_verified: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
+    email_verified_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     last_login_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
 
     profile: Mapped[Optional["StudentProfile"]] = relationship(
@@ -70,6 +74,12 @@ class User(Base, TimestampMixin):
         back_populates="user", cascade="all, delete-orphan"
     )
     conversations: Mapped[List["Conversation"]] = relationship(
+        back_populates="user", cascade="all, delete-orphan"
+    )
+    auth_tokens: Mapped[List["AuthToken"]] = relationship(
+        back_populates="user", cascade="all, delete-orphan"
+    )
+    email_reminder_logs: Mapped[List["EmailReminderLog"]] = relationship(
         back_populates="user", cascade="all, delete-orphan"
     )
 
@@ -334,6 +344,7 @@ class SavedOpportunity(Base, TimestampMixin):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     opportunity_id: Mapped[int] = mapped_column(ForeignKey("opportunities.id", ondelete="CASCADE"), nullable=False)
+    user_deadline: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
     notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 
     user: Mapped["User"] = relationship(back_populates="saved_opportunities")
@@ -431,6 +442,7 @@ class NotificationPreference(Base, TimestampMixin):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), unique=True, nullable=False)
     deadline_alerts: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    email_reminders: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true", nullable=False)
     opportunity_alerts: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     weekly_reports: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     roadmap_reminders: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
@@ -452,3 +464,39 @@ class AutomationLog(Base):
     details: Mapped[str] = mapped_column(Text, default="", nullable=False)
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     finished_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+# ---------------------------------------------------------------------------
+# Security Tokens & Email Reminder Deduplication
+# ---------------------------------------------------------------------------
+
+class AuthToken(Base):
+    __tablename__ = "auth_tokens"
+    __table_args__ = (Index("ix_auth_tokens_user_purpose", "user_id", "purpose"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    token_hash: Mapped[str] = mapped_column(String(128), unique=True, index=True, nullable=False)
+    purpose: Mapped[str] = mapped_column(String(32), nullable=False)  # password_reset | email_verify
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    used_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+    user: Mapped["User"] = relationship(back_populates="auth_tokens")
+
+
+class EmailReminderLog(Base):
+    __tablename__ = "email_reminder_logs"
+    __table_args__ = (
+        UniqueConstraint("user_id", "dedupe_key", name="uq_email_reminder_dedupe"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    dedupe_key: Mapped[str] = mapped_column(String(255), nullable=False)
+    recipient_email: Mapped[str] = mapped_column(String(255), nullable=False)
+    subject: Mapped[str] = mapped_column(String(260), nullable=False)
+    provider: Mapped[str] = mapped_column(String(40), nullable=False)
+    sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+    user: Mapped["User"] = relationship(back_populates="email_reminder_logs")

@@ -3,6 +3,8 @@ export interface UserSummary {
   full_name: string;
   email: string;
   is_demo: boolean;
+  role: "student" | "admin";
+  email_verified: boolean;
   degree: string | null;
   department: string | null;
   college: string | null;
@@ -75,6 +77,23 @@ export interface OpportunityItem {
   application_status: string | null;
 }
 
+export interface CareerScorePart {
+  earned: number;
+  max: number;
+  detail: string;
+}
+
+export interface CareerScoreBreakdown {
+  skill_coverage: CareerScorePart;
+  tfidf_similarity: CareerScorePart;
+  interest_alignment: CareerScorePart;
+  degree_fit: CareerScorePart;
+  target_role_bonus: CareerScorePart;
+  per_skill_impact_pts: number;
+  missing_potential_pts: number;
+  score_label: string;
+}
+
 export interface CareerRecommendation {
   role_id: string;
   title: string;
@@ -87,6 +106,8 @@ export interface CareerRecommendation {
   matching_skills: string[];
   missing_skills: string[];
   why_recommended: string;
+  score_breakdown?: CareerScoreBreakdown;
+  score_label?: string;
   suggested_projects: string[];
   roadmap_preview: { skill_name: string; resource_title: string; resource_url: string }[];
   score_source: string;

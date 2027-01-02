@@ -27,8 +27,8 @@ def get_llm_status() -> Dict[str, Any]:
             "mode": "local_structured",
             "model": None,
             "message": (
-                "No LLM API key configured (set GEMINI_API_KEY or OPENAI_API_KEY in .env). "
-                "MILESTONE is running in transparent Local Structured Mode powered by scikit-learn ML and the 6-agent orchestrator."
+                "No LLM API key configured (set GEMINI_API_KEY or OPENAI_API_KEY). "
+                "Running in Local Structured Mode using rule-based analysis and scikit-learn matching."
             ),
         }
     return {

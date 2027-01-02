@@ -12,9 +12,11 @@ from app.db.models import CareerPreference, Opportunity, RoadmapItem, Skill, Stu
 from app.db.session import get_db
 from app.ml.engine import (
     analyze_skill_gap,
+    check_job_description,
     compute_readiness,
     load_ml_bundle,
     recommend_careers,
+    simulate_what_if,
 )
 from app.ml.taxonomy import CAREER_ROLES, get_all_canonical_skills, normalize_skill
 from app.ml.train import train_models
@@ -35,12 +37,11 @@ def ml_status():
 
 
 @router.post("/ml/retrain")
-def retrain_ml(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    opps = db.query(Opportunity).filter(Opportunity.is_active.is_(True)).all()
-    docs = [f"{o.title} {o.summary} {' '.join(o.required_skills or [])}" for o in opps]
-    meta = train_models(extra_documents=docs)
-    load_ml_bundle(force_reload=True)
-    return meta
+def retrain_ml():
+    raise HTTPException(
+        status_code=403,
+        detail="Web access to ML retraining is disabled. Use server-side scripts instead.",
+    )
 
 
 @router.get("/skills/catalog")
@@ -314,6 +315,41 @@ def toggle_roadmap_item(
     return {"id": item.id, "skill_name": item.skill_name, "completed": item.completed}
 
 
+class JobDescriptionCheckRequest(BaseModel):
+    text: str = Field(default="", max_length=15000)
+
+
+@router.post("/careers/check-jd")
+def check_jd(
+    payload: JobDescriptionCheckRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    profile = build_profile_dict(user, db)
+    return check_job_description(profile, payload.text)
+
+
+class WhatIfSimulationRequest(BaseModel):
+    skills: List[str] = Field(default_factory=list, max_length=25)
+    role: Optional[str] = None
+
+
+@router.post("/careers/simulate")
+def simulate_careers(
+    payload: WhatIfSimulationRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    profile = build_profile_dict(user, db)
+    return simulate_what_if(
+        profile,
+        payload.skills,
+        target_role_id_or_title=payload.role or profile.get("target_role"),
+        application_count=profile["application_count"],
+        completed_roadmap_count=profile["completed_roadmap_count"],
+    )
+
+
 @router.get("/readiness")
 def get_readiness(
     role: Optional[str] = Query(default=None),
@@ -327,3 +363,77 @@ def get_readiness(
         application_count=profile["application_count"],
         completed_roadmap_count=profile["completed_roadmap_count"],
     )
+
+
+@router.get("/readiness/report")
+def get_readiness_report(
+    role: Optional[str] = Query(default=None),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Private one-page readiness report strictly for the authenticated user."""
+    profile = build_profile_dict(user, db)
+    target = role or profile.get("target_role") or "software-engineer"
+    readiness = compute_readiness(
+        profile,
+        target_role_id_or_title=target,
+        application_count=profile["application_count"],
+        completed_roadmap_count=profile["completed_roadmap_count"],
+    )
+    gap = analyze_skill_gap(profile, target)
+    top_careers = recommend_careers(profile, top_k=3)
+
+    return {
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "private_to_user_id": user.id,
+        "student": {
+            "full_name": profile["full_name"],
+            "email": profile["email"],
+            "college": profile.get("college"),
+            "degree": profile.get("degree"),
+            "department": profile.get("department"),
+            "current_year": profile.get("current_year"),
+            "cgpa": profile.get("cgpa"),
+            "cgpa_scale": profile.get("cgpa_scale", 10.0),
+            "target_role": gap["target_role_title"],
+            "project_count": len(profile.get("projects") or []),
+            "certificate_count": len(profile.get("certificates") or []),
+            "application_count": profile["application_count"],
+        },
+        "skills": profile.get("skills") or [],
+        "skill_gap": {
+            "target_role": gap["target_role_title"],
+            "match_estimate_pct": gap["match_score"],
+            "matching_skills": gap["matching_skills"],
+            "missing_skills": gap["missing_skills"],
+            "bonus_missing": gap["bonus_missing"][:4],
+        },
+        "readiness": readiness,
+        "top_careers": [
+            {
+                "role_id": c["role_id"],
+                "title": c["title"],
+                "family": c["family"],
+                "match_score": c["match_score"],
+                "matching_skills": c["matching_skills"],
+                "missing_skills": c["missing_skills"][:4],
+            }
+            for c in top_careers
+        ],
+        "next_steps": [
+            {
+                "step": idx,
+                "skill_name": item["skill_name"],
+                "priority": item["priority"],
+                "resource_title": item["resource_title"],
+                "resource_url": item["resource_url"],
+                "estimated_hours": item["estimated_hours"],
+            }
+            for idx, item in enumerate(gap["roadmap"][:5], start=1)
+        ],
+        "actionable_tips": readiness["actionable_tips"],
+        "disclaimer": (
+            "All percentages are transparent match estimates or rule-based readiness rubric scores — "
+            "not hiring chances or employment guarantees. Private to the signed-in student."
+        ),
+    }

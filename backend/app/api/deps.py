@@ -53,3 +53,13 @@ def get_optional_user(
     except (jwt.PyJWTError, TypeError, ValueError):
         return None
     return db.query(User).filter(User.id == user_id, User.is_active.is_(True)).first()
+
+
+def require_admin(user: User = Depends(get_current_user)) -> User:
+    """Restrict administrative endpoints strictly to non-demo admin users."""
+    if user.is_demo or (user.role or "student").lower() != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Admin privileges required for this action.",
+        )
+    return user

@@ -29,6 +29,15 @@ class Settings(BaseSettings):
 
     DATABASE_URL: str = f"sqlite:///{(BACKEND_DIR / 'data' / 'milestone.db').as_posix()}"
     CORS_ORIGINS: str = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,https://milestone-nu-fawn.vercel.app"
+    FRONTEND_URL: str = "http://localhost:5173"
+
+    # Optional admin bootstrap email (non-demo user with this email is promoted to admin on startup)
+    ADMIN_EMAIL: str = ""
+
+    # Rate limiting & token expiration
+    RATE_LIMIT_ENABLED: bool = True
+    PASSWORD_RESET_TOKEN_EXPIRE_MINUTES: int = 30
+    EMAIL_VERIFY_TOKEN_EXPIRE_MINUTES: int = 60 * 24
 
     # Shared LLM configuration (one client for the entire platform)
     LLM_PROVIDER: str = "auto"  # auto | gemini | openai_compatible | none
@@ -37,6 +46,16 @@ class Settings(BaseSettings):
     OPENAI_API_KEY: str = ""
     OPENAI_BASE_URL: str = "https://api.openai.com/v1"
     OPENAI_MODEL: str = "gpt-4o-mini"
+
+    # Email provider configuration (none | resend | smtp)
+    EMAIL_PROVIDER: str = "none"
+    EMAIL_FROM: str = ""
+    RESEND_API_KEY: str = ""
+    SMTP_HOST: str = ""
+    SMTP_PORT: int = 587
+    SMTP_USERNAME: str = ""
+    SMTP_PASSWORD: str = ""
+    SMTP_USE_TLS: bool = True
 
     # Scheduler / automation
     SCHEDULER_ENABLED: bool = True
@@ -47,6 +66,26 @@ class Settings(BaseSettings):
 
     # External public opportunity APIs (gracefully skipped when unreachable)
     ENABLE_LIVE_OPPORTUNITY_FEEDS: bool = True
+
+    @property
+    def normalized_database_url(self) -> str:
+        url = (self.DATABASE_URL or "").strip()
+        if url.startswith("postgres://"):
+            return "postgresql://" + url[len("postgres://"):]
+        return url
+
+    @property
+    def is_sqlite(self) -> bool:
+        return self.normalized_database_url.startswith("sqlite")
+
+    @property
+    def active_email_provider(self) -> str:
+        pref = self.EMAIL_PROVIDER.strip().lower()
+        if pref == "resend":
+            return "resend" if (self.RESEND_API_KEY.strip() and self.EMAIL_FROM.strip()) else "none"
+        if pref == "smtp":
+            return "smtp" if (self.SMTP_HOST.strip() and self.EMAIL_FROM.strip()) else "none"
+        return "none"
 
     @property
     def cors_origins_list(self) -> List[str]:

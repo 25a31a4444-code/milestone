@@ -15,7 +15,9 @@ from app.core.config import get_settings
 from app.db.base import Base
 from app.db.session import SessionLocal, engine
 from app.ml.engine import load_ml_bundle
+from app.services.email_service import get_email_status
 from app.services.llm_client import get_llm_status
+from app.db.models import User
 from app.services.opportunities_sync import seed_curated_opportunities
 from app.services.hackathon_lifecycle import sync_all_hackathon_statuses
 
@@ -41,6 +43,14 @@ async def lifespan(_app: FastAPI):
         if db.query(learning_models.ModelEvaluation).count() == 0:
             run_accuracy_evaluations(db)
             logger.info("Initial honest accuracy evaluation snapshot created.")
+        if settings.ADMIN_EMAIL.strip():
+            admin_email = settings.ADMIN_EMAIL.strip().lower()
+            admin_user = db.query(User).filter(User.email == admin_email, User.is_demo.is_(False)).first()
+            if admin_user and admin_user.role != "admin":
+                admin_user.role = "admin"
+                db.add(admin_user)
+                db.commit()
+                logger.info("Promoted configured ADMIN_EMAIL account to admin role.")
     finally:
         db.close()
 
@@ -101,6 +111,7 @@ def health():
         "service": settings.APP_NAME,
         "version": settings.APP_VERSION,
         "llm": get_llm_status(),
+        "email": get_email_status(),
         "ml_ready": bool(ml_meta.get("vocabulary_size")),
         "scheduler": get_scheduler_status(),
     }

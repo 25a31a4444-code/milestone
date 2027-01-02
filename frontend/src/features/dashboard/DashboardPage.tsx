@@ -66,7 +66,7 @@ interface DashboardData {
   }[];
 }
 
-export function DashboardPage({ onOpenAssistant }: { onOpenAssistant: () => void }) {
+export function DashboardPage() {
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -197,9 +197,9 @@ export function DashboardPage({ onOpenAssistant }: { onOpenAssistant: () => void
               </div>
 
               <div className="flex flex-wrap gap-2.5 pt-1">
-                <button onClick={onOpenAssistant} className="btn-primary">
+                <Link to="/assistant" className="btn-primary">
                   <Sparkles className="h-4 w-4" /> Ask AI Assistant
-                </button>
+                </Link>
                 <Link to="/skills" className="btn-secondary">
                   Skill Gap Analysis
                 </Link>

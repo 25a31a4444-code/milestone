@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import { ArrowRight, ShieldCheck, Sparkles, Lock, Mail, User } from "lucide-react";
 import { useAuth } from "../../app/AuthContext";
@@ -11,7 +11,7 @@ import { DEGREE_GROUPS, getAcademicYearOptions, getDegreeMeta } from "../../lib/
 export function AuthPage() {
   const { login, loginDemo, register } = useAuth();
   const navigate = useNavigate();
-  const [mode, setMode] = useState<"login" | "register">("login");
+  const [mode, setMode] = useState<"login" | "register" | "forgot">("login");
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -22,6 +22,7 @@ export function AuthPage() {
   const [currentYear, setCurrentYear] = useState("3");
   const [targetRole, setTargetRole] = useState("Software Engineer");
   const [error, setError] = useState<string | null>(null);
+  const [infoMsg, setInfoMsg] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   // Silently wake the cloud backend while the user reads the sign-in page
@@ -45,8 +46,17 @@ export function AuthPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setInfoMsg(null);
     setSubmitting(true);
     try {
+      if (mode === "forgot") {
+        const res = await apiRequest<{ message: string }>("/auth/forgot-password", {
+          method: "POST",
+          body: JSON.stringify({ email }),
+        });
+        setInfoMsg(res.message);
+        return;
+      }
       if (mode === "login") {
         await login(email, password);
       } else {
@@ -84,15 +94,15 @@ export function AuthPage() {
               <Sparkles className="h-3 w-3" /> AI Education-to-Employment Intelligence
             </Badge>
             <Badge tone="violet">
-              <ShieldCheck className="h-3 w-3" /> Verified Official Sources
+              <ShieldCheck className="h-3 w-3" /> Links to official sources
             </Badge>
           </div>
           <h1 className="mt-4 text-4xl font-extrabold leading-tight tracking-tight text-gradient">
             Navigate Every Step From Campus to Career.
           </h1>
           <p className="mt-3 max-w-xl text-sm leading-relaxed text-[#A7B0C5]">
-            Analyse your skills with scikit-learn TF-IDF matching, uncover real gaps, discover verified internships,
-            hackathons, scholarships & research programs, and plan every milestone with 6 specialised AI agents.
+            Analyse your skills with scikit-learn TF-IDF matching, uncover real gaps, discover internships,
+            hackathons, scholarships &amp; research programs via links to official sources, and plan every milestone with personalized recommendations and career tracking.
           </p>
           <div className="mt-2">
             <MilestoneGlobe />
@@ -131,17 +141,28 @@ export function AuthPage() {
             </div>
 
             <h2 className="text-xl font-bold text-[#F5F7FF]">
-              {mode === "login" ? "Welcome back" : "Launch your MILESTONE profile"}
+              {mode === "login"
+                ? "Welcome back"
+                : mode === "forgot"
+                  ? "Reset your password"
+                  : "Launch your MILESTONE profile"}
             </h2>
             <p className="mt-1 text-xs text-[#A7B0C5]">
               {mode === "login"
                 ? "Sign in with your student credentials. Passwords are protected with Argon2."
-                : "Use at least 8 characters with uppercase, lowercase, number, and symbol."}
+                : mode === "forgot"
+                  ? "Enter your account email to receive a single-use, expiring reset link."
+                  : "Use at least 8 characters with uppercase, lowercase, number, and symbol."}
             </p>
 
             {error && (
               <div className="mt-4 rounded-xl border border-rose-500/35 bg-rose-500/12 px-3.5 py-2.5 text-xs text-rose-200">
                 {error}
+              </div>
+            )}
+            {infoMsg && (
+              <div className="mt-4 rounded-xl border border-[#55D9ED]/35 bg-[#55D9ED]/12 px-3.5 py-2.5 text-xs text-[#BCEEF7]">
+                {infoMsg}
               </div>
             )}
 
@@ -177,20 +198,37 @@ export function AuthPage() {
                 </div>
               </div>
 
-              <div>
-                <label className="mb-1 block text-xs font-medium text-[#A7B0C5]">Password</label>
-                <div className="relative">
-                  <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#7B88A6]" />
-                  <input
-                    required
-                    type="password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder={mode === "register" ? "Min 8 chars, Aa1!" : "Enter password"}
-                    className="input-dark pl-9"
-                  />
+              {mode !== "forgot" && (
+                <div>
+                  <div className="mb-1 flex items-center justify-between">
+                    <label className="block text-xs font-medium text-[#A7B0C5]">Password</label>
+                    {mode === "login" && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMode("forgot");
+                          setError(null);
+                          setInfoMsg(null);
+                        }}
+                        className="text-[11px] font-medium text-[#55D9ED] hover:underline"
+                      >
+                        Forgot password?
+                      </button>
+                    )}
+                  </div>
+                  <div className="relative">
+                    <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#7B88A6]" />
+                    <input
+                      required
+                      type="password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder={mode === "register" ? "Min 8 chars, Aa1!" : "Enter password"}
+                      className="input-dark pl-9"
+                    />
+                  </div>
                 </div>
-              </div>
+              )}
 
               {mode === "register" && (
                 <div className="grid gap-3 sm:grid-cols-2 pt-1">
@@ -296,12 +334,27 @@ export function AuthPage() {
 
               <button type="submit" disabled={submitting} className="btn-primary w-full mt-2 py-3">
                 {submitting
-                  ? "Authenticating…"
+                  ? "Please wait…"
                   : mode === "login"
                     ? "Sign In to MILESTONE"
-                    : "Create Account & Continue"}
+                    : mode === "forgot"
+                      ? "Send Password Reset Link"
+                      : "Create Account & Continue"}
                 <ArrowRight className="h-4 w-4" />
               </button>
+              {mode === "forgot" && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode("login");
+                    setError(null);
+                    setInfoMsg(null);
+                  }}
+                  className="btn-secondary w-full py-2 text-xs"
+                >
+                  Back to Sign In
+                </button>
+              )}
             </form>
 
             <div className="mt-4 pt-4 border-t border-white/10">
@@ -336,7 +389,10 @@ export function AuthPage() {
                 <Sparkles className="h-3.5 w-3.5" /> Try Demo Student Account (Instant Preview)
               </button>
               <p className="mt-1.5 text-center text-[10px] text-[#7B88A6]">
-                Pre-loaded sample student profile for quick hackathon walkthroughs.
+                Pre-loaded sample student profile for quick hackathon walkthroughs. ·{" "}
+                <Link to="/privacy" className="text-[#A7B0C5] hover:text-[#55D9ED] hover:underline">
+                  Privacy Policy
+                </Link>
               </p>
             </div>
           </div>

@@ -65,6 +65,8 @@ def test_health_and_honest_llm_status(client):
 
 
 def test_auth_flow_and_password_validation(client):
+    from app.core.rate_limit import reset_rate_limits
+    reset_rate_limits()
     # Weak password rejected
     bad = client.post("/api/v1/auth/register", json={
         "full_name": "Test Student",
@@ -291,6 +293,18 @@ def test_automation_dedupe_and_notifications(client):
     assert client.post("/api/v1/notifications/read-all", headers=hdr).status_code == 200
     assert client.get("/api/v1/notifications", headers=hdr).json()["unread_count"] == 0
 
-    logs = client.get("/api/v1/automation/logs", headers=hdr)
-    assert logs.status_code == 200
-    assert len(logs.json()) >= 3
+    # Web access to automation logs & manual runs is blocked even for admins;
+    # scheduled background jobs continue logging internally.
+    assert client.get("/api/v1/automation/logs", headers=hdr).status_code == 403
+    assert client.post("/api/v1/automation/run/deadline_monitor", headers=hdr).status_code == 403
+
+    db = SessionLocal()
+    u = db.query(User).filter(User.email == "aarav@milestone.edu").first()
+    u.role = "admin"
+    db.add(u)
+    db.commit()
+    from app.db.models import AutomationLog
+    assert db.query(AutomationLog).count() >= 3
+    db.close()
+
+    assert client.get("/api/v1/automation/logs", headers=hdr).status_code == 403

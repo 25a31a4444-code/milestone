@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ExternalLink, Trash2 } from "lucide-react";
+import { CalendarClock, ExternalLink, Trash2, X } from "lucide-react";
 import { apiRequest } from "../../lib/api";
 import { Badge, EmptyState, GlassCard } from "../../components/ui/Shared";
 import type { OpportunityItem } from "../../types";
@@ -10,6 +10,7 @@ interface TrackedRow {
   status: string;
   notes: string | null;
   next_step: string | null;
+  user_deadline: string | null;
   applied_at: string | null;
   updated_at: string | null;
   opportunity: OpportunityItem;
@@ -45,6 +46,14 @@ export function TrackerPage() {
     await load(filter);
   };
 
+  const updateUserDeadline = async (oppId: number, deadline: string | null) => {
+    await apiRequest(`/opportunities/${oppId}/deadline`, {
+      method: "PUT",
+      body: JSON.stringify({ deadline: deadline || null }),
+    });
+    await load(filter);
+  };
+
   const removeRow = async (oppId: number) => {
     await apiRequest(`/applications/${oppId}`, { method: "DELETE" });
     await load(filter);
@@ -62,9 +71,9 @@ export function TrackerPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-extrabold text-[#F5F7FF]">Application & Opportunity Tracker</h1>
+        <h1 className="text-2xl font-extrabold text-[#F5F7FF]">Application &amp; Opportunity Tracker</h1>
         <p className="text-sm text-[#A7B0C5]">
-          Track every saved internship, job, hackathon, scholarship, and research program across all 6 stages.
+          Track every saved internship, job, hackathon, scholarship, and research program — and optionally set your own reminder deadline.
         </p>
       </div>
 
@@ -95,13 +104,15 @@ export function TrackerPage() {
         <div className="space-y-3">
           {rows.map((row) => (
             <GlassCard key={row.id} className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-              <div className="min-w-0 flex-1 space-y-1">
+              <div className="min-w-0 flex-1 space-y-1.5">
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge tone={toneFor(row.status)} className="capitalize">{row.status}</Badge>
                   <Badge tone="slate" className="capitalize">{row.opportunity.category}</Badge>
-                  {row.opportunity.deadline && (
+                  {row.user_deadline ? (
+                    <Badge tone="cyan">My Deadline: {row.user_deadline}</Badge>
+                  ) : row.opportunity.deadline ? (
                     <Badge tone="amber">Due {row.opportunity.deadline}</Badge>
-                  )}
+                  ) : null}
                 </div>
                 <h3 className="text-sm font-bold text-[#F5F7FF]">{row.opportunity.title}</h3>
                 <p className="text-xs text-[#A7B0C5]">
@@ -111,8 +122,31 @@ export function TrackerPage() {
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
+                <div className="flex items-center gap-1 rounded-xl border border-white/10 bg-[#0B1222]/60 px-2 py-1">
+                  <CalendarClock className="h-3.5 w-3.5 text-[#55D9ED] shrink-0" />
+                  <input
+                    type="date"
+                    aria-label="Personal deadline reminder"
+                    title="Set personal reminder deadline"
+                    value={row.user_deadline || ""}
+                    onChange={(e) => updateUserDeadline(row.opportunity_id, e.target.value || null)}
+                    className="bg-transparent text-[11px] text-[#F5F7FF] focus:outline-none"
+                  />
+                  {row.user_deadline && (
+                    <button
+                      type="button"
+                      onClick={() => updateUserDeadline(row.opportunity_id, null)}
+                      title="Clear personal deadline"
+                      aria-label="Clear personal deadline"
+                      className="text-[#7B88A6] hover:text-rose-300"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  )}
+                </div>
+
                 <select
-                  className="input-dark py-1.5 text-xs w-36"
+                  className="input-dark py-1.5 text-xs w-32"
                   value={row.status}
                   onChange={(e) => updateRow(row.opportunity_id, e.target.value, row.notes || undefined)}
                 >

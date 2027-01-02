@@ -78,9 +78,13 @@ export function AssistantPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-extrabold text-[#F5F7FF]">AI Career Assistant (6-Agent Orchestrator)</h1>
+          <h1 className="text-2xl font-extrabold text-[#F5F7FF]">
+            {status?.configured ? "AI Career Assistant (6-Agent Orchestrator)" : "Career Assistant (Local Structured Mode)"}
+          </h1>
           <p className="text-sm text-[#A7B0C5]">
-            One shared LLM integration coordinated with Skill, Career, Internship, Hackathon, Scholarship & Recommendation agents.
+            {status?.configured
+              ? "One shared LLM integration coordinated with Skill, Career, Internship, Hackathon, Scholarship & Recommendation agents."
+              : "Rule-based career analysis and scikit-learn TF-IDF matching using your saved profile. Configure an LLM API key to enable live AI replies."}
           </p>
         </div>
         {status && (
@@ -197,7 +201,11 @@ export function AssistantPage() {
                 </div>
               ))
             )}
-            {sending && <div className="text-xs text-[#A7B0C5]">Running multi-agent orchestrator…</div>}
+            {sending && (
+              <div className="text-xs text-[#A7B0C5]">
+                {status?.configured ? "Generating response…" : "Analyzing your profile locally…"}
+              </div>
+            )}
           </div>
 
           <form

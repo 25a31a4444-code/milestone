@@ -2,12 +2,13 @@ from __future__ import annotations
 
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.agents.orchestrator import orchestrate
 from app.api.deps import get_current_user
+from app.core.rate_limit import check_rate_limit, get_client_ip
 from app.db.models import Conversation, ConversationMessage, User
 from app.db.session import get_db
 from app.services.llm_client import get_llm_status
@@ -23,16 +24,21 @@ class ChatRequest(BaseModel):
 
 @router.get("/status")
 def assistant_status():
+    st = get_llm_status()
     return {
-        **get_llm_status(),
-        "agents": [
-            "Skill Agent",
-            "Career Agent",
-            "Internship Agent",
-            "Hackathon Agent",
-            "Scholarship Agent",
-            "Recommendation Agent",
-        ],
+        **st,
+        "agents": (
+            [
+                "Skill Agent",
+                "Career Agent",
+                "Internship Agent",
+                "Hackathon Agent",
+                "Scholarship Agent",
+                "Recommendation Agent",
+            ]
+            if st.get("configured")
+            else []
+        ),
     }
 
 
@@ -81,9 +87,11 @@ def get_conversation(conv_id: int, user: User = Depends(get_current_user), db: S
 @router.post("/chat")
 async def chat(
     payload: ChatRequest,
+    request: Request,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    check_rate_limit("assistant_chat", f"{user.id}:{get_client_ip(request)}", max_requests=15, window_seconds=60)
     if payload.conversation_id:
         conv = (
             db.query(Conversation)

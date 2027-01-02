@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
+from app.services.email_service import get_email_status
 from app.automation.jobs import (
     run_deadline_monitor,
     run_opportunity_alerts,
@@ -22,6 +23,7 @@ router = APIRouter(tags=["Notifications & Automation"])
 
 class NotificationPrefRequest(BaseModel):
     deadline_alerts: Optional[bool] = None
+    email_reminders: Optional[bool] = None
     opportunity_alerts: Optional[bool] = None
     weekly_reports: Optional[bool] = None
     roadmap_reminders: Optional[bool] = None
@@ -85,11 +87,13 @@ def get_preferences(user: User = Depends(get_current_user), db: Session = Depend
         db.refresh(pref)
     return {
         "deadline_alerts": pref.deadline_alerts,
+        "email_reminders": pref.email_reminders,
         "opportunity_alerts": pref.opportunity_alerts,
         "weekly_reports": pref.weekly_reports,
         "roadmap_reminders": pref.roadmap_reminders,
         "deadline_window_days": pref.deadline_window_days,
         "min_match_score": pref.min_match_score,
+        "email_status": get_email_status(),
     }
 
 
@@ -100,7 +104,7 @@ def update_preferences(
     db: Session = Depends(get_db),
 ):
     pref = user.notification_preference or NotificationPreference(user_id=user.id)
-    for field in ("deadline_alerts", "opportunity_alerts", "weekly_reports", "roadmap_reminders", "deadline_window_days", "min_match_score"):
+    for field in ("deadline_alerts", "email_reminders", "opportunity_alerts", "weekly_reports", "roadmap_reminders", "deadline_window_days", "min_match_score"):
         val = getattr(payload, field)
         if val is not None:
             setattr(pref, field, val)
@@ -116,36 +120,16 @@ def automation_status(user: User = Depends(get_current_user)):
 
 
 @router.get("/automation/logs")
-def automation_logs(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    logs = db.query(AutomationLog).order_by(AutomationLog.started_at.desc()).limit(30).all()
-    return [
-        {
-            "id": l.id,
-            "job_name": l.job_name,
-            "trigger": l.trigger,
-            "status": l.status,
-            "items_processed": l.items_processed,
-            "notifications_created": l.notifications_created,
-            "details": l.details,
-            "started_at": l.started_at.isoformat() if l.started_at else None,
-            "finished_at": l.finished_at.isoformat() if l.finished_at else None,
-        }
-        for l in logs
-    ]
+def automation_logs():
+    raise HTTPException(
+        status_code=403,
+        detail="Web access to automation logs is disabled. Scheduled background jobs continue running automatically.",
+    )
 
 
 @router.post("/automation/run/{job_name}")
-async def run_job_manually(
-    job_name: str,
-    user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
-):
-    if job_name == "deadline_monitor":
-        return run_deadline_monitor(db=db, trigger="manual", user_id=user.id)
-    if job_name == "opportunity_alerts":
-        return run_opportunity_alerts(db=db, trigger="manual", user_id=user.id)
-    if job_name == "weekly_progress_report":
-        return run_weekly_progress_reports(db=db, trigger="manual", user_id=user.id)
-    if job_name == "opportunity_feed_sync":
-        return await run_opportunity_feed_sync(trigger="manual")
-    raise HTTPException(status_code=400, detail="Unknown automation job.")
+async def run_job_manually(job_name: str):
+    raise HTTPException(
+        status_code=403,
+        detail="Web access to manual automation runs is disabled. Scheduled background jobs continue running automatically.",
+    )

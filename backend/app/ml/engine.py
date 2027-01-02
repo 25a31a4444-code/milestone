@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -10,6 +11,8 @@ from sklearn.metrics.pairwise import cosine_similarity
 
 from app.ml.taxonomy import (
     CAREER_ROLES,
+    LEARNING_RESOURCES,
+    SKILL_ALIASES,
     find_career_role,
     get_resource_for_skill,
     normalize_skill,
@@ -214,13 +217,49 @@ def recommend_careers(profile_data: Dict[str, Any], top_k: int = 6) -> List[Dict
 
         pref_bonus = 6.0 if (target_pref and (target_pref in role["title"].lower() or role["id"].lower() in target_pref)) else 0.0
 
-        raw_score = (
-            0.40 * coverage
-            + 0.32 * min(1.0, tfidf_sim * 1.9)
-            + 0.16 * interest_score
-            + 0.12 * degree_score
-        ) * 100.0 + pref_bonus
+        coverage_pts = round(0.40 * coverage * 100.0, 1)
+        tfidf_pts = round(0.32 * min(1.0, tfidf_sim * 1.9) * 100.0, 1)
+        interest_pts = round(0.16 * interest_score * 100.0, 1)
+        degree_pts = round(0.12 * degree_score * 100.0, 1)
+        per_skill_pts = round(40.0 / max(1, len(req)), 1)
+
+        raw_score = coverage_pts + tfidf_pts + interest_pts + degree_pts + pref_bonus
         score = round(min(100.0, max(0.0, raw_score)), 1)
+
+        score_breakdown = {
+            "skill_coverage": {
+                "earned": coverage_pts,
+                "max": 40.0,
+                "detail": f"{len(matched)}/{len(req)} core skills matched (+{per_skill_pts} pts each)",
+            },
+            "tfidf_similarity": {
+                "earned": tfidf_pts,
+                "max": 32.0,
+                "detail": f"Text similarity {round(tfidf_sim, 3)} between your profile and role description",
+            },
+            "interest_alignment": {
+                "earned": interest_pts,
+                "max": 16.0,
+                "detail": (
+                    f"Matched interests: {', '.join(interest_hits[:3])}"
+                    if interest_hits
+                    else "No matching interest keywords added yet"
+                ),
+            },
+            "degree_fit": {
+                "earned": degree_pts,
+                "max": 12.0,
+                "detail": "Compatible with your degree/department" if degree_match else "Outside typical degrees listed",
+            },
+            "target_role_bonus": {
+                "earned": round(pref_bonus, 1),
+                "max": 6.0,
+                "detail": "Saved as your target role preference" if pref_bonus > 0 else "Not set as target role",
+            },
+            "per_skill_impact_pts": per_skill_pts,
+            "missing_potential_pts": round(min(40.0, len(missing) * per_skill_pts), 1),
+            "score_label": "Match estimate — not a hiring chance.",
+        }
 
         reasons = []
         if matched:
@@ -248,6 +287,8 @@ def recommend_careers(profile_data: Dict[str, Any], top_k: int = 6) -> List[Dict
             "matching_skills": matched,
             "missing_skills": missing,
             "why_recommended": "Recommended because it " + "; ".join(reasons) + ".",
+            "score_breakdown": score_breakdown,
+            "score_label": "Match estimate — not a hiring chance.",
             "suggested_projects": role["suggested_projects"],
             "roadmap_preview": [
                 {
@@ -329,4 +370,230 @@ def compute_readiness(
             {"dimension": "Application Momentum", "earned": momentum_pts, "max": 10.0, "detail": f"{application_count} tracked application(s)"},
         ],
         "actionable_tips": tips,
+    }
+
+
+def extract_skills_from_text(text: str) -> List[str]:
+    """Extract canonical skills from free text using the shared taxonomy and aliases."""
+    if not text or not text.strip():
+        return []
+    found: List[str] = []
+    seen_lower: set[str] = set()
+
+    # Check both canonical skills and aliases (longest first to prefer specific matches)
+    terms: List[Tuple[str, str]] = []
+    for canonical in LEARNING_RESOURCES.keys():
+        terms.append((canonical, canonical))
+    for alias, canonical in SKILL_ALIASES.items():
+        terms.append((alias, canonical))
+    terms.sort(key=lambda pair: len(pair[0]), reverse=True)
+
+    for term, canonical in terms:
+        if canonical.lower() in seen_lower:
+            continue
+        # Special strict rule for 1-letter skills like "R" to prevent false matches
+        if len(term) == 1:
+            pattern = r"(?<![A-Za-z0-9_])" + re.escape(term) + r"(?![A-Za-z0-9_])"
+            if term.lower() == "r":
+                # Match uppercase standalone "R" only when accompanied by programming/data cue or punctuation list
+                if re.search(r"(?:^|[\s,/(])R(?:[\s,/):]|$)", text) and re.search(
+                    r"\b(data|stat|studio|python|sql|language|programming|analytics|shiny|tidyverse)\b",
+                    text,
+                    flags=re.IGNORECASE,
+                ):
+                    found.append(canonical)
+                    seen_lower.add(canonical.lower())
+            elif re.search(pattern, text):
+                found.append(canonical)
+                seen_lower.add(canonical.lower())
+            continue
+
+        pattern = r"(?<![A-Za-z0-9])" + re.escape(term) + r"(?![A-Za-z0-9])"
+        if re.search(pattern, text, flags=re.IGNORECASE):
+            found.append(canonical)
+            seen_lower.add(canonical.lower())
+
+    return found
+
+
+def check_job_description(profile_data: Dict[str, Any], raw_text: str) -> Dict[str, Any]:
+    """Compare pasted job description against student profile using existing TF-IDF + taxonomy."""
+    text = (raw_text or "").strip()
+    if not text:
+        return {
+            "status": "empty",
+            "message": "Paste a job description above to check how your skills match.",
+            "match_score": None,
+            "score_label": "Match estimate — not a hiring chance",
+            "tfidf_similarity": None,
+            "skill_coverage_pct": None,
+            "extracted_skills": [],
+            "matching_skills": [],
+            "missing_skills": [],
+            "learning_plan": [],
+        }
+
+    words = [w for w in re.split(r"\s+", text) if w]
+    if len(text) < 30 or len(words) < 5:
+        return {
+            "status": "too_short",
+            "message": "That text is too short to analyze reliably. Paste the role overview and required skills (at least a few sentences).",
+            "match_score": None,
+            "score_label": "Match estimate — not a hiring chance",
+            "tfidf_similarity": None,
+            "skill_coverage_pct": None,
+            "extracted_skills": extract_skills_from_text(text),
+            "matching_skills": [],
+            "missing_skills": [],
+            "learning_plan": [],
+        }
+
+    extracted = extract_skills_from_text(text)
+    bundle, _ = load_ml_bundle()
+    vectorizer = bundle["vectorizer"]
+    role_matrix = bundle["role_matrix"]
+
+    # Check if text bears any genuine relevance to the career/tech corpus
+    jd_vec = vectorizer.transform([text])
+    max_role_sim = float(np.max(cosine_similarity(jd_vec, role_matrix)[0])) if role_matrix.shape[0] else 0.0
+
+    has_job_cue = bool(
+        re.search(
+            r"\b(hiring|role|engineer|developer|analyst|scientist|responsibilities|qualifications|"
+            r"experience|requirements|intern|internship|candidate|position|job|team|software|data|cloud)\b",
+            text,
+            flags=re.IGNORECASE,
+        )
+    )
+
+    if not extracted and (not has_job_cue or max_role_sim < 0.08):
+        return {
+            "status": "unrelated",
+            "message": "No recognized technical or career skills were found in this text, and it does not closely resemble a job description in our skill taxonomy. Try pasting the requirements section of a real job post.",
+            "match_score": None,
+            "score_label": "Match estimate — not a hiring chance",
+            "tfidf_similarity": round(max_role_sim, 4),
+            "skill_coverage_pct": None,
+            "extracted_skills": [],
+            "matching_skills": [],
+            "missing_skills": [],
+            "learning_plan": [],
+        }
+
+    if not extracted:
+        return {
+            "status": "no_skills_detected",
+            "message": "This text looks loosely related to a role, but no specific skills from our taxonomy were detected. Include the exact tools, languages, or frameworks listed in the posting for a grounded match estimate.",
+            "match_score": None,
+            "score_label": "Match estimate — not a hiring chance",
+            "tfidf_similarity": round(max_role_sim, 4),
+            "skill_coverage_pct": None,
+            "extracted_skills": [],
+            "matching_skills": [],
+            "missing_skills": [],
+            "learning_plan": [],
+        }
+
+    match = match_skills_to_text(profile_data, extracted, text)
+
+    learning_plan = []
+    for idx, sk in enumerate(match["missing_skills"][:5], start=1):
+        res = get_resource_for_skill(sk)
+        learning_plan.append({
+            "step": idx,
+            "skill_name": sk,
+            "priority": "high" if idx <= 2 else "medium",
+            "resource_title": res["title"],
+            "resource_url": res["url"],
+            "estimated_hours": res["hours"],
+        })
+
+    return {
+        "status": "ok",
+        "message": match["explanation"],
+        "match_score": match["match_score"],
+        "score_label": "Match estimate based on TF-IDF & listed skills — not a hiring chance.",
+        "tfidf_similarity": match["tfidf_similarity"],
+        "skill_coverage_pct": match["skill_coverage_pct"],
+        "extracted_skills": extracted,
+        "matching_skills": match["matching_skills"],
+        "missing_skills": match["missing_skills"],
+        "learning_plan": learning_plan,
+        "score_source": match["score_source"],
+    }
+
+
+def simulate_what_if(
+    profile_data: Dict[str, Any],
+    hypothetical_skills: List[str],
+    target_role_id_or_title: Optional[str] = None,
+    application_count: int = 0,
+    completed_roadmap_count: int = 0,
+) -> Dict[str, Any]:
+    """Read-only what-if simulator. Never mutates the saved profile."""
+    existing_lower = {s.lower() for s in _student_skill_set(profile_data)}
+    added: List[str] = []
+    seen_add: set[str] = set()
+    for raw in hypothetical_skills:
+        norm = normalize_skill(str(raw or ""))
+        if not norm:
+            continue
+        low = norm.lower()
+        if low in existing_lower or low in seen_add:
+            continue
+        seen_add.add(low)
+        added.append(norm)
+
+    sim_profile = dict(profile_data)
+    sim_profile["skills"] = list(profile_data.get("skills") or []) + added
+
+    base_rd = compute_readiness(
+        profile_data,
+        target_role_id_or_title=target_role_id_or_title,
+        application_count=application_count,
+        completed_roadmap_count=completed_roadmap_count,
+    )
+    sim_rd = compute_readiness(
+        sim_profile,
+        target_role_id_or_title=target_role_id_or_title,
+        application_count=application_count,
+        completed_roadmap_count=completed_roadmap_count,
+    )
+
+    base_recs = recommend_careers(profile_data, top_k=len(CAREER_ROLES))
+    sim_recs = recommend_careers(sim_profile, top_k=len(CAREER_ROLES))
+
+    base_by_id = {
+        r["role_id"]: {"score": r["match_score"], "rank": i + 1}
+        for i, r in enumerate(base_recs)
+    }
+
+    careers_diff = []
+    for sim_rank, rec in enumerate(sim_recs[:8], start=1):
+        base_info = base_by_id.get(rec["role_id"], {"score": rec["match_score"], "rank": sim_rank})
+        careers_diff.append({
+            "role_id": rec["role_id"],
+            "title": rec["title"],
+            "family": rec["family"],
+            "baseline_score": base_info["score"],
+            "simulated_score": rec["match_score"],
+            "delta": round(rec["match_score"] - base_info["score"], 1),
+            "baseline_rank": base_info["rank"],
+            "simulated_rank": sim_rank,
+            "rank_change": base_info["rank"] - sim_rank,  # positive = moved UP in rank
+            "matching_skills": rec["matching_skills"],
+            "missing_skills": rec["missing_skills"],
+        })
+
+    return {
+        "saved_to_profile": False,
+        "score_label": "Match estimate — not a hiring chance. Simulated only; nothing is saved to your profile.",
+        "simulated_skills_added": added,
+        "baseline_readiness": base_rd["overall_score"],
+        "simulated_readiness": sim_rd["overall_score"],
+        "readiness_delta": round(sim_rd["overall_score"] - base_rd["overall_score"], 1),
+        "baseline_tier": base_rd["tier"],
+        "simulated_tier": sim_rd["tier"],
+        "target_role": sim_rd["target_role"],
+        "careers": careers_diff,
     }

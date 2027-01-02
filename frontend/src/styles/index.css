@@ -133,3 +133,48 @@ body {
     animation: none;
   }
 }
+
+/* Clean one-page PDF / print output for Readiness Report */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+  header,
+  aside,
+  footer,
+  .no-print,
+  button[aria-label="Open AI Career Assistant"] {
+    display: none !important;
+  }
+  html,
+  body {
+    background: #ffffff !important;
+    background-image: none !important;
+    color: #0f172a !important;
+    min-height: auto !important;
+  }
+  main {
+    padding: 0 !important;
+    margin: 0 !important;
+    max-width: 100% !important;
+  }
+  .print-sheet {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    border: none !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    padding: 0 !important;
+  }
+  .print-sheet * {
+    color: #0f172a !important;
+    border-color: #cbd5e1 !important;
+  }
+  .print-card {
+    background: #f8fafc !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    break-inside: avoid;
+  }
+}

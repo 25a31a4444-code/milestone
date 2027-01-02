@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -29,6 +29,10 @@ class ApplicationUpdateRequest(BaseModel):
     status: str
     notes: Optional[str] = None
     next_step: Optional[str] = None
+
+
+class UserDeadlineRequest(BaseModel):
+    deadline: Optional[date] = None
 
 
 class HackathonStatusUpdateRequest(BaseModel):
@@ -327,8 +331,11 @@ def get_opportunity(
 
 
 @router.post("/opportunities/sync")
-async def sync_opportunities(user: User = Depends(get_current_user)):
-    return await run_opportunity_feed_sync(trigger="manual")
+async def sync_opportunities():
+    raise HTTPException(
+        status_code=403,
+        detail="Web access to opportunity feed sync is disabled. Scheduled background jobs continue running automatically.",
+    )
 
 
 @router.post("/opportunities/{opp_id}/save")
@@ -372,6 +379,34 @@ def unsave_opportunity(
     return {"status": "removed", "opportunity_id": opp_id}
 
 
+@router.put("/opportunities/{opp_id}/deadline")
+def set_saved_opportunity_deadline(
+    opp_id: int,
+    payload: UserDeadlineRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    opp = db.query(Opportunity).filter(Opportunity.id == opp_id).first()
+    if not opp:
+        raise HTTPException(status_code=404, detail="Opportunity not found.")
+    saved = (
+        db.query(SavedOpportunity)
+        .filter(SavedOpportunity.user_id == user.id, SavedOpportunity.opportunity_id == opp_id)
+        .first()
+    )
+    if not saved:
+        saved = SavedOpportunity(user_id=user.id, opportunity_id=opp_id, user_deadline=payload.deadline)
+    else:
+        saved.user_deadline = payload.deadline
+    db.add(saved)
+    db.commit()
+    return {
+        "status": "updated",
+        "opportunity_id": opp_id,
+        "user_deadline": saved.user_deadline.isoformat() if saved.user_deadline else None,
+    }
+
+
 @router.get("/tracker")
 def get_tracker(
     status_filter: Optional[str] = Query(default=None, alias="status"),
@@ -379,6 +414,10 @@ def get_tracker(
     db: Session = Depends(get_db),
 ):
     profile, saved_ids, app_map = _user_maps(user, db)
+    saved_deadline_map = {
+        s.opportunity_id: (s.user_deadline.isoformat() if s.user_deadline else None)
+        for s in db.query(SavedOpportunity).filter(SavedOpportunity.user_id == user.id).all()
+    }
     q = db.query(Application).filter(Application.user_id == user.id)
     if status_filter and status_filter in VALID_STATUSES:
         q = q.filter(Application.status == status_filter)
@@ -395,6 +434,7 @@ def get_tracker(
             "status": a.status,
             "notes": a.notes,
             "next_step": a.next_step,
+            "user_deadline": saved_deadline_map.get(a.opportunity_id),
             "applied_at": a.applied_at.isoformat() if a.applied_at else None,
             "updated_at": a.updated_at.isoformat() if a.updated_at else None,
             "opportunity": opp_data,
