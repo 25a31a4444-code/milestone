@@ -1,74 +1,66 @@
 # MILESTONE — Hackathon Demo & Pitch Guide
 
 **Tagline:** *Every Step. A New Possibility.*  
-**One-liner:** An AI-powered education-to-employment intelligence platform that maps a student's skills to real career paths, explains every gap and recommendation, verifies eligibility against official programs, and automates deadline monitoring.
+**One-liner:** An education-to-employment platform that maps a student's skills to career paths using scikit-learn TF-IDF matching and a transparent rule-based readiness rubric, links to official opportunity sources, checks job descriptions, simulates skill growth, and exports a private PDF readiness report — all working without requiring an LLM API key.
 
 ---
 
 ## Pre-Demo Checklist (2 Minutes Before Pitching)
 
-1. Double-click **`start-milestone.bat`** (or confirm both ports are running: `localhost:5173` and `127.0.0.1:8000/api/v1/health`).
-2. Confirm `/api/v1/health` shows:
+1. Open **https://milestone-nu-fawn.vercel.app** ~1 minute early to wake the Render free-tier backend from sleep (first load takes ~30–50 s when idle; warm responses take `< 1 s`).
+2. Confirm **https://milestone-api-jiqr.onrender.com/api/v1/health** returns:
    - `"status": "ok"`
    - `"ml_ready": true`
    - `"scheduler": { "running": true }`
-   - `"llm": { "configured": true, "mode": "llm_gemini" }` *(if internet/key are ready; otherwise Local Structured Mode still works offline!)*
-3. Open **http://localhost:5173/** in Chrome/Edge at **100% zoom** (hide bookmarks bar with `Ctrl+Shift+B` for a clean executive SaaS look).
-4. Have one backup tab open on **`/docs`** (FastAPI Swagger) in case a technical judge asks about API design.
+   - Check `"llm": { "configured": ... }` and `"email": { "configured": ... }` so you know whether Local Structured Mode and in-app-only reminders are active.
+3. Optional local backup: run backend (`uvicorn app.main:app --port 8000`) and frontend (`npm.cmd run dev`), then open `http://localhost:5173/`.
+4. Keep `/docs` (FastAPI Swagger) open as a backup tab for technical judges.
 
 ---
 
 ## 3-Minute Live Demo Script
 
-### 0:00 – 0:25 · The Problem (Hook)
-> "Students waste months guessing which skills matter, which internships fit them, and which scholarships they're actually eligible for. Most student portals just dump static links with zero explanation. We built **MILESTONE** — an explainable education-to-employment intelligence system."
+### 0:00 – 0:25 · The Problem
+> "Students waste months guessing which skills matter, which roles fit their profile, and which hackathons or scholarships are worth applying to. Most portals just dump static links with no explanation. We built **MILESTONE** to show *why* each role or opportunity fits, what skills are missing, and what to learn next."
 
-### 0:25 – 1:00 · Instant Wow (Login → 3D Globe Dashboard)
-- Click **Try Demo Student Account (Instant Preview)** *(transparently badged as `Demo` in the navbar)*.
-- Slowly move the mouse over the **real interactive Three.js / React Three Fiber 3D globe** (point out glowing hub nodes, animated connection arcs, orbital rings, and floating opportunity icons).
-- Call out the **AI Navigator live badge**, **Academic Progress**, **CGPA**, **Rule-Based Readiness Score**, **Upcoming Deadlines**, and **Top Recommended Career Paths** with *"Why recommended"* explanations.
+### 0:25 – 0:55 · Demo Login & 3D Globe Dashboard
+- Click **Try Demo Student Account (Instant Preview)** *(explicitly badged `Demo` — never an admin, cannot be deleted)*.
+- Move the mouse over the interactive **Three.js / React Three Fiber 3D globe** (orbital rings, network arcs, clickable floating category pills: *Internships*, *Hackathons*, *Scholarships*, *Fellowships*).
+- Point out the **Rule-Based Readiness Score**, **Academic Progress**, **CGPA**, **Upcoming Deadlines**, and **Top Recommended Career Paths**.
 
-### 1:00 – 1:40 · Honest ML + Skill Gap Roadmap
-- Click **Careers** (`/careers`):
-  - Highlight the **5-dimension Rule-Based Readiness Breakdown** (clearly distinguished from trained ML!).
-  - Scroll briefly to the **ML Model Card** showing real scikit-learn `TF-IDF + Cosine Similarity` metrics (`Recall@1`, `Recall@3`, `MRR`) with an explicit honesty disclaimer (no fake hiring accuracy numbers!).
-- Click **Skill Gap & Roadmap** (`/skills`):
-  - Toggle one missing skill complete → explain it persists in SQLite and immediately adds the skill to the student's profile & updates recommendations.
+### 0:55 – 1:45 · Careers, JD Checker, “Why this match?” & What-If Simulator
+- Open **Careers** (`/careers`):
+  - Show the **5-dimension Rule-Based Readiness Breakdown** (clearly separated from trained ML!).
+  - Paste a real tech job post into **Job Description Checker** → show the **match estimate** (labeled *"not a hiring chance"*), matched skills, missing skills, and short learning plan with official links. Note that empty, very short, and unrelated posts are handled honestly without fake high scores.
+  - Expand **“Why this match?”** on a career card → show exact points earned/max across Skill Coverage (`/40`), TF-IDF Similarity (`/32`), Interest Alignment (`/16`), Degree Fit (`/12`), and Target Role Bonus (`/6`).
+  - Tick 2–3 skills in the **What-If Simulator** → show readiness score and career rank deltas (`↑`/`↓`) with the *"Preview Only · Not Saved"* badge (confirming the profile stays unchanged).
+- Click **Readiness Report (PDF)** (`/report`) → show the private one-page report and **Save as PDF / Print** button.
 
-### 1:40 – 2:20 · Verified Discovery, Search & 6-Stage Tracker
-- Type `Google` in the top **global search bar** to show live debounced autocomplete.
-- Open **Opportunities** (`/opportunities`):
-  - Expand **"Why matched & Eligibility"** on an item to show `source_type="curated_official"`, `last_verified_at`, and real official application URLs (zero invented salaries/stipends!).
-  - Optionally click **Sync Live Public Feeds** (Remotive & Arbeitnow keyless APIs).
-- Open **Tracker** (`/tracker`): show all 6 stages (`Interested`, `Saved`, `Applied`, `Interview`, `Selected`, `Rejected`).
+### 1:45 – 2:20 · Skill Gap, Hackathons, Tracker & Learning Hub
+- Open **Skill Gap & Roadmap** (`/skills`): show structured skill evidence levels, prerequisites, comparison chart, and adaptive vs. custom roadmap.
+- Open **Opportunities → Hackathons** (`/opportunities?category=hackathon`): show custom geographic priority ranking (`Konaseema → Eluru → Krishna → Other AP → Telangana → India → International`), separate **Online Hackathons** section (no location penalty), organizer type badges, and **Registration Date / Hackathon Date** displays (`"Not announced"` when unverified).
+- Open **Tracker** (`/tracker`): show all 6 stages and inline **personal reminder deadline** picker.
 
-### 2:20 – 2:45 · 6-Agent AI Orchestrator & Automation
-- Click the floating **Ask AI** button and ask:
-  > *"What skills should I learn this month and which internships fit me?"*
-- Point out the **agent trace badges** (`Skill Agent`, `Internship Agent`, `Recommendation Agent`) and clickable citations — powered by **one shared LLM integration** (`gemini-3.1-flash-lite`) with graceful offline fallback.
-- Briefly flash **Notifications** (`/notifications`) showing **APScheduler** status, deduplicated alerts, and execution logs, and **Progress** (`/progress`) showing **Recharts** analytics.
+### 2:20 – 2:45 · Honest Assistant & Automated Alerts
+- Click **Ask AI** (opens the full `/assistant` page; no floating drawer).
+  - When no LLM key is set, point out that MILESTONE honestly labels itself **Local Structured Mode** (rule-based logic + scikit-learn TF-IDF — it never claims fake LLM output or "6 specialised AI agents").
+  - When `GEMINI_API_KEY` or `OPENAI_API_KEY` is configured, the single shared LLM client enhances responses across the orchestrator.
+- Open **Notifications** (`/notifications`): show user alert preferences and **Scheduled Alerts** status. Manual automation buttons, `/automation/logs`, `/automation/run/*`, `/opportunities/sync`, and `/ml/retrain` are blocked over the web (`403`) while APScheduler jobs run internally.
 
 ### 2:45 – 3:00 · Closing
-> "Every step is explainable, every source is verified, and the entire stack is reproducible — React, Three.js, FastAPI, SQLite/Alembic, scikit-learn, APScheduler, and Docker. **MILESTONE — Every Step. A New Possibility.**"
+> "Every score is explainable, every opportunity links to official sources (with live-feed listings clearly labeled), and every feature works even without an LLM API key. **MILESTONE — Every Step. A New Possibility.**"
 
 ---
 
 ## Judge Q&A Cheat Sheet
 
-| Likely Judge Question | Strong, Honest Answer |
+| Likely Judge Question | Honest Answer |
 | --- | --- |
-| *"Is the ML real or just hardcoded rules?"* | "Both — and we separate them transparently. Skill-to-role and skill-to-opportunity matching uses **scikit-learn `TfidfVectorizer` (1–2 grams, sublinear TF) + cosine similarity** saved as a `joblib` artifact with leave-subset-out retrieval evaluation (`Recall@3 = 1.0`, `MRR = 0.986` on our 12-role taxonomy). Meanwhile, the **Career Readiness Score** is deliberately a transparent **rule-based rubric** across 5 weighted dimensions so students can see every exact point." |
-| *"What happens if the LLM API goes down or has no key?"* | "One shared LLM client (`llm_client.py`) handles Gemini or OpenAI-compatible APIs. If unavailable, MILESTONE never fakes it — it openly switches to **Local Structured Mode**, assembling responses directly from the 6 Python agents, scikit-learn scores, and database." |
-| *"Are these internships and scholarships real?"* | "Yes. Every curated entry links directly to an official program portal (GSoC, Outreachy, SIH, MLH, Kaggle, Chevening, DAAD, Fulbright, NSP, CERN, Google/Microsoft Research, NASA) with `source_name` and `last_verified_at`. We never fabricate stipends, salaries, or deadlines — and optional live sync pulls from Remotive and Arbeitnow." |
-| *"How is authentication secured?"* | "Passwords are hashed with **Argon2** (`argon2-cffi`), validated for strength, never stored in plaintext, and sessions use signed **JWTs** with a 64-character random secret kept in git-ignored `.env`." |
-| *"Is the 3D globe a video or GIF?"* | "No — it's a real **Three.js + React Three Fiber WebGL scene** with procedurally generated offline-safe Earth textures, a custom GLSL Fresnel atmosphere shader, animated Bezier arcs with light pulses, orbiting icon sprites, mouse parallax, and an automatic 2D SVG fallback for reduced-motion or WebGL-less devices." |
-| *"Why modular Python agents instead of a heavy framework?"* | "Lower latency, zero vendor lock-in, full debuggability, and transparent agent trace badges (`Skill`, `Career`, `Internship`, `Hackathon`, `Scholarship`, `Recommendation`) orchestrated in one clean FastAPI process." |
-
----
-
-## Suggested 5-Slide Pitch Deck Structure
-1. **Title & Vision:** MILESTONE — *Every Step. A New Possibility.* (Screenshot of 3D Globe Hero)
-2. **The Problem:** Scattered links, opaque requirements, skill blind spots, missed deadlines.
-3. **Architecture:** Clean diagram showing React/R3F → FastAPI → SQLite/Alembic + scikit-learn + 6-Agent Orchestrator (1 shared LLM) + APScheduler.
-4. **Trust & Differentiation:** Explainable matching, honest ML metrics, verified official sources, zero fabricated data, graceful offline fallback.
-5. **Roadmap & Impact:** Resume PDF parsing, live university placement integrations, peer mentorship, mobile PWA.
+| *"Does it require an LLM API key to work?"* | "No. Job Description Checker, *'Why this match?'*, What-If Simulator, Readiness Report, Skill Gap, Tracker, and Local Structured Mode in `/assistant` all run without an LLM key using deterministic rules and scikit-learn." |
+| *"Are the match percentages hiring chances?"* | "No — we explicitly label them **match estimates** based on TF-IDF cosine similarity and exact skill overlap, never hiring probabilities." |
+| *"Is the ML real or rule-based?"* | "Both, separated transparently. Matching uses **scikit-learn `TfidfVectorizer` + cosine similarity** (`joblib` artifact) with leave-subset-out taxonomy retrieval metrics (`Recall@1`, `Recall@3`, `MRR`) on the ML Model Card. Readiness uses a **rule-based 5-dimension rubric** so every point is auditable." |
+| *"How is user data protected?"* | "Passwords use **Argon2** hashing, sessions use signed **JWTs**, rate limits protect auth and chat endpoints, password reset & email verification use expiring single-use SHA-256-hashed tokens, users can permanently delete their account (cascading all data; demo account protected), and `/privacy` documents data handling." |
+| *"Are email reminders live?"* | "Email delivery (`EMAIL_PROVIDER=resend` or `smtp`) is built with per-bucket deduplication, but is **off (`none`)** until configured. When off, password reset and reminder flows explicitly report that email delivery is not configured and never claim an email was sent." |
+| *"What happens with database persistence in production?"* | "The code supports both **SQLite** (local dev) and **PostgreSQL** (`DATABASE_URL`, `psycopg2-binary`, cross-dialect Alembic migrations). Production persistence across Render restarts requires attaching a hosted Postgres `DATABASE_URL`." |
+| *"Is the 3D globe a video?"* | "No — it is a live **Three.js + React Three Fiber WebGL** scene with procedural Earth textures, Fresnel atmosphere halo, orbital rings, interactive category pills, and a graceful 2D SVG fallback." |
+| *"How many users can use it at once?"* | "On a single local worker we measured `~30 req/s` (`50` concurrent users with `0` errors, `1.5 s` median). On Render's free tier (`0.1 vCPU`), expect `~5–10` same-second clicks smoothly or `~25–50` normally browsing students; note the per-IP auth rate limits (`10/min` login/demo, `5/min` register) on shared venue Wi-Fi." |

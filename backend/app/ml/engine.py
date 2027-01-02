@@ -449,6 +449,13 @@ def check_job_description(profile_data: Dict[str, Any], raw_text: str) -> Dict[s
         }
 
     extracted = extract_skills_from_text(text)
+    # Prevent generic English words like "monitoring vital signs" from matching DevOps "Monitoring"
+    if extracted == ["Monitoring"] and not re.search(
+        r"\b(prometheus|grafana|devops|cloud|kubernetes|docker|server|api|software|linux|metrics|logs|alerting|observability|infrastructure|sre)\b",
+        text,
+        flags=re.IGNORECASE,
+    ):
+        extracted = []
     bundle, _ = load_ml_bundle()
     vectorizer = bundle["vectorizer"]
     role_matrix = bundle["role_matrix"]

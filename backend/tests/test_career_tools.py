@@ -38,6 +38,16 @@ def test_jd_checker_empty_short_unrelated_and_valid():
     assert unrelated["match_score"] is None
     assert unrelated["extracted_skills"] == []
 
+    # Non-tech nursing post mentioning "monitoring vital signs" must NOT match DevOps "Monitoring"
+    nurse = check_job_description(
+        SAMPLE_PROFILE,
+        "We are hiring a Registered Nurse for our hospital ward. Responsibilities include patient care, "
+        "administering medication, monitoring vital signs, and updating medical charts.",
+    )
+    assert nurse["status"] in ("unrelated", "no_skills_detected")
+    assert nurse["match_score"] is None
+    assert nurse["extracted_skills"] == []
+
     # Valid job description
     jd = (
         "We are hiring a Backend Engineer to build REST APIs using Python, FastAPI, PostgreSQL, "
